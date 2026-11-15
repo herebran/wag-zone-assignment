@@ -98,12 +98,12 @@ describe('rotation', () => {
         expect(planRotation([createShift(1, '09:15', '09:45')], OPTIONS)).toBeNull();
     });
 
-    it('ends a time slot where someone comes in or leaves, and stops for the meal break', () => {
+    it('ends a time slot where someone comes in or leaves', () => {
         // Whoever has the order comes in at noon but joins the zones at 4:00, so no slot starts at noon.
         expect(listSlotTimes(plan(WEEKDAY))).toEqual([
             '09:00-10:00',
             '10:00-11:00',
-            '11:00-13:30',
+            '11:00-14:00',
             '14:00-16:00',
             '16:00-17:00',
             '17:00-19:00',
@@ -112,8 +112,30 @@ describe('rotation', () => {
         ]);
     });
 
+    it('ends a time slot at the meal break, and writes it up to the end of the break', () => {
+        const shifts = [
+            createShift(1, '09:00', '13:30'),
+            createShift(2, '09:00', '17:00'),
+            createShift(3, '13:00', '17:00'),
+        ];
+        const rotation = plan(shifts);
+
+        // Nobody comes or goes between 11:00 and 5:00 but for the break: the slot before it reads 2:00, not 1:30.
+        expect(listSlotTimes(rotation)).toEqual(['09:00-11:00', '11:00-14:00', '14:00-17:00']);
+
+        // 1 goes home at the break. 3 comes in half an hour before it, and counts from after it.
+        expect(rotation.timeSlots.map(listPeople)).toEqual([
+            [1, 2],
+            [1, 2],
+            [2, 3],
+        ]);
+
+        // A day that closes before the break has no 2:00 in it.
+        expect(listSlotTimes(plan([createShift(1, '09:00', '13:00')]))).toEqual(['09:00-11:00', '11:00-13:00']);
+    });
+
     it('cuts a long stretch where nobody comes or goes every two hours, so the stations change hands', () => {
-        expect(listSlotTimes(plan(WEEKEND))).toEqual(['09:00-11:00', '11:00-13:30', '14:00-16:00', '16:00-18:00']);
+        expect(listSlotTimes(plan(WEEKEND))).toEqual(['09:00-11:00', '11:00-14:00', '14:00-16:00', '16:00-18:00']);
 
         // Three hours are left whole.
         const morning = [createShift(1, '09:00', '12:00'), createShift(2, '09:00', '12:00')];
@@ -133,7 +155,7 @@ describe('rotation', () => {
         expect(listSlotTimes(rotation)).toEqual([
             '09:00-10:00',
             '10:00-12:00',
-            '12:00-13:30',
+            '12:00-14:00',
             '14:00-15:00',
             '15:00-16:00',
             '16:00-18:00',
@@ -167,20 +189,20 @@ describe('rotation', () => {
         }
     });
 
-    it('fills the stations in the order of their priority, one technician each', () => {
+    it('fills the stations in the order of their priority, the Yellow Zone before a second filler', () => {
         const { timeSlots } = plan(WEEKDAY);
         const countAt = (slot: TimeSlot) =>
             `${slot.assignments.outWindow.length} ${slot.assignments.driveThru.length} ${slot.assignments.fill1.length} ${slot.assignments.fill2.length} ${slot.assignments.yellow.length}`;
 
-        // Out Window, Drive Thru, Fill 1, Fill 2, Yellow Zone. The fifth goes to the Yellow Zone, and the sixth
-        // second to the Out Window.
+        // How many are at the Out Window, Drive Thru, Fill 1, Fill 2 and in the Yellow Zone. The fourth supports from
+        // the Yellow Zone, the fifth has Fill 2, and the sixth is second at the Out Window.
         expect(timeSlots.map(countAt)).toEqual([
             '1 1 1 0 0',
             '1 1 1 0 0',
-            '1 1 1 1 0',
+            '1 1 1 0 1',
             '1 1 1 1 1',
             '2 1 1 1 1',
-            '1 1 1 1 0',
+            '1 1 1 0 1',
             '1 1 1 0 0',
             '1 1 1 0 0',
         ]);
@@ -249,16 +271,17 @@ describe('rotation', () => {
             '08:00-09:00',
             '09:00-11:00',
             '11:00-12:00',
-            '12:00-13:30',
+            '12:00-14:00',
             '14:00-15:00',
             '15:00-16:00',
             '16:00-17:00',
             '17:00-18:00',
         ]);
 
-        // 4 is in for the second half of the joined slot only, and so has the last station to be filled.
+        // 4 is in for the second half of the joined slot only, and so has the last station to be filled: with five
+        // in, Fill 2.
         expect(listPeople(rotation.timeSlots[1])).toEqual([1, 2, 3, 4, 6]);
-        expect(rotation.timeSlots[1].assignments.yellow).toEqual([4]);
+        expect(rotation.timeSlots[1].assignments.fill2).toEqual([4]);
         expect(listRepeats(rotation)).toEqual([]);
     });
 

@@ -3,7 +3,8 @@
  * who does the day's tasks (the notes). It fills the board in the way the owner's pharmacy does by hand:
  *
  * - The day runs from the hour the pharmacy opens to the hour it closes, less the meal break.
- * - A time slot ends when someone comes in or leaves, and lasts one to three hours.
+ * - A time slot ends when someone comes in or leaves, and lasts one to three hours. The one before the meal break is
+ *   written up to the end of the break.
  * - The stations are filled in the order of their priority, as far as the technicians go round.
  * - Everyone moves from one slot to the next, so nobody spends the day at one station.
  * - Whoever has the order stays out of the zones until it is done.
@@ -135,15 +136,14 @@ const NOON = 12 * MINUTES_PER_HOUR;
 /** With one technician, they have the whole Green Zone. With two, the other fills. */
 const SMALL_TEAM_ROLES: readonly Role[] = [['outWindow', 'driveThru'], ['fill1']];
 
-/** From three technicians on, one at each station, filled in this order. */
-const STATION_ROLES: readonly Role[] = [['outWindow'], ['driveThru'], ['fill1'], ['fill2']];
-
 /**
- * Where the technicians left over go: the first to the Yellow Zone, the second to the Out Window beside the one
- * already there, and anyone after that to the Yellow Zone.
+ * From three technicians on, one at each station, filled in this order. The Yellow Zone is there to support, so the
+ * fourth goes to it before a second one fills. The sixth is at the Out Window beside the one already there.
  */
-const SPARE_ROLES: readonly Role[] = [['yellow'], ['outWindow']];
-const LAST_SPARE_ROLE: Role = ['yellow'];
+const STATION_ROLES: readonly Role[] = [['outWindow'], ['driveThru'], ['fill1'], ['yellow'], ['fill2'], ['outWindow']];
+
+/** Where anyone after that goes: the Yellow Zone. */
+const SPARE_ROLE: Role = ['yellow'];
 
 /**
  * How much a role counts against a technician. A station they have in the slot before or after counts most, then a
@@ -551,8 +551,16 @@ function fillSlots(slots: readonly Span[], team: Team): TimeSlot[] {
             }
         }
 
-        return { startTime: findTimeAt(slot.start), endTime: findTimeAt(slot.end), assignments };
+        return { startTime: findTimeAt(slot.start), endTime: findEndTime(slot), assignments };
     });
+}
+
+/**
+ * The time a slot is written as ending at. The slot before the meal break is written up to the end of the break (2 PM
+ * for 1:30 PM), which takes less room on the sheet: everyone knows when the break is.
+ */
+function findEndTime(slot: Span): string {
+    return findTimeAt(slot.end === MEAL.start ? MEAL.end : slot.end);
 }
 
 function sum(numbers: readonly number[]): number {
@@ -567,9 +575,9 @@ function listRoles(headCount: number): Role[] {
         return SMALL_TEAM_ROLES.slice(0, headCount);
     }
 
-    const roles = [...STATION_ROLES, ...SPARE_ROLES].slice(0, headCount);
+    const roles = STATION_ROLES.slice(0, headCount);
     while (roles.length < headCount) {
-        roles.push(LAST_SPARE_ROLE);
+        roles.push(SPARE_ROLE);
     }
 
     return roles;

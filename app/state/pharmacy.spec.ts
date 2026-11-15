@@ -281,7 +281,7 @@ describe('pharmacy', () => {
         const { pharmacy } = createTestPharmacy();
         pharmacy.updateSettings({ hiddenZones: ['red', 'yellow'] });
 
-        // Three are in on the Saturday, which needs no Yellow Zone. Today has five in the zones at 2:00.
+        // Three are in on the Saturday, which needs no Yellow Zone. Today has four in the zones from 11:00.
         expect(pharmacy.importSchedule(SCHEDULE, [SATURDAY]).shownZones).toEqual([]);
         expect(pharmacy.importSchedule(SCHEDULE, [TODAY]).shownZones).toEqual(['yellow']);
         expect(pharmacy.getState().settings.hiddenZones).toEqual(['red']);
