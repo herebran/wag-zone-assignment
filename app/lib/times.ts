@@ -5,8 +5,8 @@
  */
 import type { ClockFormat, Settings } from '@/lib/records';
 
-const MINUTES_PER_HOUR = 60;
-const MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR;
+export const MINUTES_PER_HOUR = 60;
+export const MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR;
 
 const SMALLEST_STEP_MINUTES = 15;
 
@@ -44,6 +44,15 @@ function padTwo(number: number): string {
  */
 export function findTime(value: string): ClockTime | undefined {
     return ALL_TIMES.find((time) => time.value === value);
+}
+
+/**
+ * The saved value of the time nearest to a number of minutes since the midnight that starts the day: 525 is '08:45'.
+ */
+export function findTimeAt(minutes: number): string {
+    const index = Math.round(minutes / SMALLEST_STEP_MINUTES);
+
+    return ALL_TIMES[Math.min(Math.max(index, 0), ALL_TIMES.length - 1)].value;
 }
 
 /**

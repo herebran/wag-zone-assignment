@@ -1,13 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import { addTimeSlot, assignTechnician, createBlankBoard, setIc3Amount } from '@/lib/board';
+import { readWeeklySchedule } from '@/lib/schedule';
 import { DEFAULT_SETTINGS } from '@/lib/settings';
 import { createPharmacy } from '@/state/pharmacy';
 import { getBoardKey, createMemoryStorage, ROSTER_KEY, SETTINGS_KEY } from '@/state/storage';
 import { createSampleBoard } from '@/testing/sampleBoard';
+import { layOutSchedule } from '@/testing/sampleSchedule';
 
 const TODAY = '2026-11-12';
+const SATURDAY = '2026-11-14';
 const JANE = { firstName: 'Jane', lastName: 'Doe', abbreviation: 'JD' };
 const SAM = { firstName: 'Sam', lastName: 'Adams', abbreviation: '' };
+
+/** The sample week's schedule, which starts today. Jane Doe is on it, with five technicians the tests' roster lacks. */
+const SCHEDULE = readWeeklySchedule(layOutSchedule(), new Date(2026, 10, 12));
 
 /**
  * The pharmacy's data on its own storage, with a clock the test controls. Each change is one second after the last,
@@ -194,6 +200,107 @@ describe('pharmacy', () => {
         pharmacy.undo();
         expect(pharmacy.getState().board.timeSlots).toHaveLength(9);
         expect(pharmacy.copyBoardFrom('2026-01-01')).toBe(false);
+    });
+
+    it("fills the chosen days' boards in from a schedule, and adds the technicians the roster lacks", () => {
+        const { pharmacy, storage } = createTestPharmacy();
+        const jane = pharmacy.addTechnician(JANE);
+        const listener = vi.fn();
+        pharmacy.subscribe(listener);
+
+        const result = pharmacy.importSchedule(SCHEDULE, [TODAY, SATURDAY]);
+
+        // Everyone in on the two days who is not Jane, with the ids after hers.
+        expect(result.addedTechnicians.map(({ id, firstName, lastName }) => `${id} ${firstName} ${lastName}`)).toEqual([
+            '2 Samuel Lee',
+            '3 Maria Garcia-Lopez',
+            '4 Alejandro Hernandez',
+            '5 Ana De La Cruz',
+            "6 Pat O'Neil",
+        ]);
+        expect(result).toMatchObject({ shownZones: [], unsavedDates: [] });
+        expect(listener).toHaveBeenCalledTimes(1);
+
+        const state = pharmacy.getState();
+        expect(state.technicians).toHaveLength(6);
+        expect(state.technicians.find((technician) => technician.id === 4)).toMatchObject({
+            abbreviation: '',
+            role: 'Tech',
+        });
+        expect(state.savedBoardDates).toEqual([SATURDAY, TODAY]);
+        expect(state.board.timeSlots.slice(0, 2)).toMatchObject([
+            { startTime: '09:00', endTime: '10:00' },
+            { startTime: '10:00', endTime: '11:00' },
+        ]);
+
+        // Jane opens today, so she is on the board from 9:00 with the id she already had.
+        const opening = state.board.timeSlots[0].assignments;
+        expect([...opening.outWindow, ...opening.fill1].sort((a, b) => a - b)).toEqual([jane.id, 2]);
+
+        const reopened = createTestPharmacy(storage).pharmacy;
+        reopened.openBoard(SATURDAY);
+        expect(reopened.getState().board.timeSlots[0]).toMatchObject({ startTime: '09:00', endTime: '11:00' });
+        expect(reopened.getState().technicians).toHaveLength(6);
+        expect(reopened.addTechnician(SAM).id).toBe(7);
+    });
+
+    it('fills a board in again without adding anyone twice, and undoes the open board only', () => {
+        const { pharmacy } = createTestPharmacy();
+        pharmacy.importSchedule(SCHEDULE, [TODAY, SATURDAY]);
+
+        expect(pharmacy.importSchedule(SCHEDULE, [TODAY, SATURDAY]).addedTechnicians).toEqual([]);
+        expect(pharmacy.getState().technicians).toHaveLength(6);
+        expect(pharmacy.getState().canUndo).toBe(true);
+
+        pharmacy.undo();
+        expect(pharmacy.getState().board).toEqual(createBlankBoard());
+        expect(pharmacy.getState().technicians).toHaveLength(6);
+
+        pharmacy.openBoard(SATURDAY);
+        expect(pharmacy.getState().canUndo).toBe(false);
+        expect(pharmacy.getState().board.timeSlots[0].startTime).toBe('09:00');
+    });
+
+    it('keeps what a board had beside its time slots and tasks, and adds no board for a day with nobody in', () => {
+        const { pharmacy } = createTestPharmacy();
+        pharmacy.openBoard(SATURDAY);
+        pharmacy.changeBoard((board) => setIc3Amount(board, 'F1', '20'));
+        pharmacy.openBoard(TODAY);
+
+        // Nobody is scheduled on the Tuesday.
+        pharmacy.importSchedule(SCHEDULE, [SATURDAY, '2026-11-17']);
+
+        expect(pharmacy.getState().savedBoardDates).toEqual([SATURDAY]);
+        expect(pharmacy.getState()).toMatchObject({ isBoardSaved: false, canUndo: false });
+        pharmacy.openBoard(SATURDAY);
+        expect(pharmacy.getState().board.ic3Calls.F1.amount).toBe('20');
+        expect(pharmacy.getState().board.timeSlots[3]).toMatchObject({ startTime: '16:00', endTime: '18:00' });
+    });
+
+    it('turns a zone on again when a schedule puts someone in it', () => {
+        const { pharmacy } = createTestPharmacy();
+        pharmacy.updateSettings({ hiddenZones: ['red', 'yellow'] });
+
+        // Three are in on the Saturday, which needs no Yellow Zone. Today has five in the zones at 2:00.
+        expect(pharmacy.importSchedule(SCHEDULE, [SATURDAY]).shownZones).toEqual([]);
+        expect(pharmacy.importSchedule(SCHEDULE, [TODAY]).shownZones).toEqual(['yellow']);
+        expect(pharmacy.getState().settings.hiddenZones).toEqual(['red']);
+    });
+
+    it('says which days of a schedule the browser refused to save', () => {
+        const { pharmacy, storage } = createTestPharmacy();
+        pharmacy.importSchedule(SCHEDULE, [TODAY]);
+        const setItem = vi.spyOn(storage!, 'setItem').mockImplementation((key) => {
+            if (key === getBoardKey(SATURDAY)) {
+                throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+            }
+        });
+
+        const result = pharmacy.importSchedule(SCHEDULE, [SATURDAY, '2026-11-15']);
+        setItem.mockRestore();
+
+        expect(result.unsavedDates).toEqual([SATURDAY]);
+        expect(pharmacy.getState().storageStatus).toBe('saved');
     });
 
     it('puts everything into a backup, and restores a browser from one', () => {

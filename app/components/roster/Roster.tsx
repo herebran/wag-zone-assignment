@@ -27,6 +27,7 @@ import usePharmacy from '@/hooks/usePharmacy';
 import usePharmacyState from '@/hooks/usePharmacyState';
 import { formatFullName, formatInitials, ROLES } from '@/lib/names';
 import type { RosterOrder, Technician } from '@/lib/records';
+import { formatCount } from '@/lib/words';
 import { FIXED_WIDTH_FONT } from '@/theme';
 
 export default function Roster() {
@@ -160,11 +161,7 @@ export default function Roster() {
  * How many are on the roster, shown under the panel's title. '' when there is no one.
  */
 function describeCount(count: number): string {
-    if (count === 0) {
-        return '';
-    }
-
-    return count === 1 ? '1 technician' : `${count} technicians`;
+    return count === 0 ? '' : formatCount(count, 'technician');
 }
 
 /**

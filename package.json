@@ -38,6 +38,7 @@
     "material-ui-popup-state": "^5.3.7",
     "notistack": "^3.0.2",
     "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.92.0",

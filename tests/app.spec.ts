@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { format } from 'date-fns';
 import { readFile } from 'node:fs/promises';
 import { PDFDocument } from 'pdf-lib';
+import { createSchedulePage } from './weeklySchedule.ts';
 
 /**
  * Opens the app. Each test gets a fresh browser with nothing saved in it.
@@ -127,6 +129,74 @@ test('writes the board on the original sheet as a PDF, with no connection too', 
     expect(pdf.getPageCount()).toBe(1);
     expect(pdf.getPage(0).getSize()).toEqual({ width: 540, height: 720 });
     expect(pdf.getTitle()).toMatch(/^Priority Zone Assignment, /);
+
+    expect(pageErrors).toEqual([]);
+});
+
+test('generates the boards of a week from a schedule saved as a PDF, with no connection too', async ({
+    page,
+    context,
+}, testInfo) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+
+    // A made-up schedule for the week that starts today, printed to a PDF the way a browser saves the real one: on a
+    // letter page on its side, with the date, the title and the page number the browser adds in the margins.
+    const schedulePath = testInfo.outputPath('weekly-schedule.pdf');
+    const schedulePage = await context.newPage();
+    await schedulePage.setContent(createSchedulePage(new Date()));
+    await schedulePage.pdf({
+        path: schedulePath,
+        format: 'Letter',
+        landscape: true,
+        displayHeaderFooter: true,
+        margin: { top: '0.4in', right: '0.4in', bottom: '0.4in', left: '0.4in' },
+    });
+    await schedulePage.close();
+
+    await openSite(page);
+    await expect(page.getByText('Zone Assignment is ready to work without a connection.')).toBeVisible();
+
+    // What reads a PDF is not loaded with the page. Offline, it comes from the browser's copy of the app, with the
+    // worker it runs in.
+    await context.setOffline(true);
+    await page.reload();
+    await page.getByRole('button', { name: 'Generate from schedule…' }).click();
+    await page.getByLabel('Schedule file (PDF)').setInputFiles(schedulePath);
+
+    // Six technicians are in today. Tomorrow two are, with one more at another pharmacy and one off.
+    const dialog = page.getByRole('dialog', { name: 'Generate boards from a schedule' });
+    const days = dialog.getByRole('list', { name: 'Days of the schedule' });
+    await expect(days.getByRole('checkbox')).toHaveCount(7);
+    await expect(days.getByText('9 AM - 9 PM, 6 technicians')).toBeVisible();
+    await expect(days.getByText('9 AM - 6 PM, 2 technicians, 1 at another pharmacy')).toBeVisible();
+    await expect(days.getByText('No technicians scheduled')).toHaveCount(4);
+
+    // The names are put back together from the lines the narrow column broke them over.
+    await expect(dialog.getByRole('alert')).toHaveText(
+        "Not on the roster yet, and added to it with the boards: Jane Doe, Samuel Lee, Maria Garcia-Lopez, Alejandro Hernandez, Ana De La Cruz, and Pat O'Neil."
+    );
+
+    await dialog.getByRole('button', { name: 'Generate 3 boards' }).click();
+    await expect(page.getByText('3 boards generated. 6 technicians added to the roster.')).toBeVisible();
+
+    // Today's board: eight time slots from opening to closing, and the tasks. Ana De La Cruz starts at noon, so she
+    // has the order.
+    await expect(page.getByRole('combobox', { name: 'Start of time slot 1' })).toHaveText('9:00 AM');
+    await expect(page.getByRole('combobox', { name: 'End of time slot 8' })).toHaveText('9:00 PM');
+    await expect(page.getByRole('textbox', { name: 'When, MQ' })).toHaveValue('Opening');
+    await expect(page.getByRole('textbox', { name: 'When, OOS/PFL' })).toHaveValue('12 PM - 4 PM');
+    const orderRow = page.getByRole('row', { name: /OOS\/PFL/ });
+    await expect(orderRow.getByRole('button', { name: 'Ana D.' })).toBeVisible();
+
+    // The boards and the roster are saved like any other change.
+    await page.reload();
+    await expect(page.getByRole('combobox', { name: 'Saved boards' })).toHaveText(
+        format(new Date(), 'EEE, MMM d, yyyy')
+    );
+    await expect(page.getByRole('combobox', { name: 'End of time slot 8' })).toHaveText('9:00 PM');
+    await page.getByRole('tab', { name: 'Technicians' }).click();
+    await expect(page.getByRole('table', { name: 'Pharmacy roster' }).getByRole('row')).toHaveCount(7);
 
     expect(pageErrors).toEqual([]);
 });

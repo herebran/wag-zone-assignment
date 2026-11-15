@@ -3,6 +3,7 @@ import {
     listOfferedTimes,
     ALL_TIMES,
     findHourAfter,
+    findTimeAt,
     formatShortTime,
     formatTime,
     formatTimeRange,
@@ -18,6 +19,16 @@ describe('times', () => {
         expect(ALL_TIMES[1].value).toBe('00:15');
         expect(ALL_TIMES.at(-1)).toEqual({ value: '24:00', minutes: 1440 });
         expect(OPENING_TIMES.at(-1)?.value).toBe('23:45');
+    });
+
+    it('finds the time nearest to a number of minutes since midnight, within the day', () => {
+        expect(findTimeAt(0)).toBe('00:00');
+        expect(findTimeAt(525)).toBe('08:45');
+        expect(findTimeAt(530)).toBe('08:45');
+        expect(findTimeAt(533)).toBe('09:00');
+        expect(findTimeAt(1440)).toBe('24:00');
+        expect(findTimeAt(2000)).toBe('24:00');
+        expect(findTimeAt(-30)).toBe('00:00');
     });
 
     it('writes a time on the 12-hour clock, midnight and noon as 12', () => {

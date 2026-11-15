@@ -1,13 +1,14 @@
 /**
  * The controls above the sheet: the board's date, the list of saved boards, the zones in use, undo and redo, and the
- * buttons that clear the board, copy another day over it, or delete it.
+ * buttons that clear the board, copy another day over it, generate boards from a schedule, or delete the board.
  */
 import { Button, ButtonGroup, MenuItem, Stack, TextField } from '@mui/material';
-import { IconArrowBackUp, IconArrowForwardUp, IconCopy, IconEraser, IconTrash } from '@tabler/icons-react';
+import { IconArrowBackUp, IconArrowForwardUp, IconCopy, IconEraser, IconTrash, IconWand } from '@tabler/icons-react';
 import { useSnackbar } from 'notistack';
 import { useState } from 'react';
 import BoardDatePicker from '@/components/board/BoardDatePicker';
 import CopyBoardDialog from '@/components/board/CopyBoardDialog';
+import ScheduleDialog from '@/components/board/ScheduleDialog';
 import ZonesMenu from '@/components/board/ZonesMenu';
 import ConfirmDialog from '@/components/elements/ConfirmDialog';
 import usePharmacy from '@/hooks/usePharmacy';
@@ -25,7 +26,7 @@ export default function BoardToolbar() {
     const savedBoardDates = usePharmacyState((state) => state.savedBoardDates);
     const canUndo = usePharmacyState((state) => state.canUndo);
     const canRedo = usePharmacyState((state) => state.canRedo);
-    const [openDialog, setOpenDialog] = useState<'clear' | 'delete' | 'copy' | null>(null);
+    const [openDialog, setOpenDialog] = useState<'clear' | 'delete' | 'copy' | 'schedule' | null>(null);
 
     const closeDialog = () => setOpenDialog(null);
 
@@ -110,6 +111,9 @@ export default function BoardToolbar() {
             <Button variant='outlined' startIcon={<IconCopy />} onClick={openCopyDialog}>
                 Copy from…
             </Button>
+            <Button variant='outlined' startIcon={<IconWand />} onClick={() => setOpenDialog('schedule')}>
+                Generate from schedule…
+            </Button>
             <Button
                 variant='outlined'
                 color='error'
@@ -140,6 +144,7 @@ export default function BoardToolbar() {
                 The saved board for {formatBoardDate(boardDate)} is deleted for good. This cannot be undone.
             </ConfirmDialog>
             {openDialog === 'copy' && <CopyBoardDialog sourceDates={copySourceDates} onClose={closeDialog} />}
+            {openDialog === 'schedule' && <ScheduleDialog onClose={closeDialog} />}
         </Stack>
     );
 }

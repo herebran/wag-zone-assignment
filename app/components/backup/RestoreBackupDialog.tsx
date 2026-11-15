@@ -15,6 +15,7 @@ import {
 import { useId } from 'react';
 import type { Backup } from '@/lib/backup';
 import { formatMoment } from '@/lib/dates';
+import { formatCount } from '@/lib/words';
 
 export interface RestoreBackupDialogProps {
     backup: Backup;
@@ -49,13 +50,6 @@ export default function RestoreBackupDialog({ backup, onRestore, onClose }: Rest
             </DialogActions>
         </Dialog>
     );
-}
-
-/**
- * A count with its noun: "1 technician", "12 technicians".
- */
-function formatCount(count: number, thing: string): string {
-    return count === 1 ? `1 ${thing}` : `${count} ${thing}s`;
 }
 
 /**

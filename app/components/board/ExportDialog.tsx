@@ -26,6 +26,7 @@ import { copyText } from '@/lib/clipboard';
 import { downloadFile, downloadText } from '@/lib/download';
 import { listLeftOut, type LeftOut } from '@/lib/originalSheet';
 import { EXPORT_STYLES } from '@/lib/settings';
+import { formatList } from '@/lib/words';
 import { FIXED_WIDTH_FONT } from '@/theme';
 
 /** How many lines of text show at once. The rest scrolls. */
@@ -36,9 +37,6 @@ const VISIBLE_LINE_COUNT = 22;
  * PDF viewer scrolls the page inside it.
  */
 const PREVIEW_HEIGHT = '50vh';
-
-/** Writes a list the way a sentence does: "9, 10, and 11". */
-const LIST_FORMAT = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' });
 
 export interface ExportDialogProps {
     onClose: () => void;
@@ -292,7 +290,7 @@ function formatLeftOut({ timeSlotNumbers, noteCount }: LeftOut): string {
     const parts: string[] = [];
     if (timeSlotNumbers.length > 0) {
         const noun = timeSlotNumbers.length === 1 ? 'time slot' : 'time slots';
-        parts.push(`${noun} ${LIST_FORMAT.format(timeSlotNumbers.map(String))}`);
+        parts.push(`${noun} ${formatList(timeSlotNumbers.map(String))}`);
     }
     if (noteCount > 0) {
         parts.push(noteCount === 1 ? '1 note of your own' : `${noteCount} notes of your own`);

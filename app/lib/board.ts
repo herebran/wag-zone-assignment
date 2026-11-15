@@ -33,7 +33,7 @@ export const STANDARD_NOTES: readonly string[] = [
 ];
 
 /** A new board starts with as many time slots as the printed sheet has. */
-const DEFAULT_TIME_SLOT_COUNT = 8;
+export const DEFAULT_TIME_SLOT_COUNT = 8;
 
 /**
  * Where a technician can be assigned: a station in a time slot, a call for IC3, or a note.

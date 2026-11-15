@@ -59,10 +59,17 @@ export function findZone(key: ZoneKey): Zone {
 }
 
 /**
+ * The coloured zone a station is in: the Green Zone for the Out Window.
+ */
+export function findZoneGroup(key: ZoneKey): ZoneGroup {
+    return ZONE_GROUPS.find((group) => group.zones.includes(key))!;
+}
+
+/**
  * The heading colour of a zone's column.
  */
 export function findZoneColor(key: ZoneKey): string {
-    return ZONE_GROUPS.find((group) => group.zones.includes(key))!.color;
+    return findZoneGroup(key).color;
 }
 
 /**
