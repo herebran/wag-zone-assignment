@@ -81,7 +81,7 @@ describe('ScheduleDialog', () => {
         // Today's board, which was open: Jane Doe (JD) and Sam Lee open it.
         expect(pharmacy.getState().boardDate).toBe(TODAY);
         expect(screen.getByRole('combobox', { name: 'Start of time slot 1' })).toHaveTextContent('9:00 AM');
-        expect(screen.getByRole('combobox', { name: 'End of time slot 8' })).toHaveTextContent('9:00 PM');
+        expect(screen.getByRole('combobox', { name: 'End of time slot 7' })).toHaveTextContent('9:00 PM');
         expect(screen.getByRole('textbox', { name: 'When, MQ' })).toHaveValue('Opening');
         expect(screen.getAllByRole('button', { name: 'JD' }).length).toBeGreaterThan(1);
         expect(screen.getAllByRole('button', { name: 'Ana D.' }).length).toBeGreaterThan(1);

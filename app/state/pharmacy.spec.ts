@@ -230,7 +230,7 @@ describe('pharmacy', () => {
         expect(state.savedBoardDates).toEqual([SATURDAY, TODAY]);
         expect(state.board.timeSlots.slice(0, 2)).toMatchObject([
             { startTime: '09:00', endTime: '10:00' },
-            { startTime: '10:00', endTime: '11:00' },
+            { startTime: '10:00', endTime: '12:00' },
         ]);
 
         // Jane opens today, so she is on the board from 9:00 with the id she already had.

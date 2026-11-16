@@ -3,8 +3,10 @@
  * who does the day's tasks (the notes). It fills the board in the way the owner's pharmacy does by hand:
  *
  * - The day runs from the hour the pharmacy opens to the hour it closes, less the meal break.
- * - A time slot ends when someone comes in or leaves, and lasts one to three hours. The one before the meal break is
- *   written up to the end of the break.
+ * - A time slot ends where someone comes in or leaves, and lasts one to three hours. Not every coming or going ends
+ *   one: the day is cut the way that leaves the fewest technicians on a slot much shorter or longer than two hours,
+ *   and whoever comes in or leaves during a slot is on it as an extra. The slot before the meal break is written up to
+ *   the end of the break.
  * - The stations are filled in the order of their priority, as far as the technicians go round.
  * - Everyone moves from one slot to the next, so nobody spends the day at one station.
  * - Whoever has the order stays out of the zones until it is done.
@@ -91,6 +93,33 @@ interface Team {
 
     /** Whoever has the order, for as long as they have it. Undefined on a day with no order. */
     order: Attendance | undefined;
+
+    /** When each technician is in the zones: their attendance, which starts when the order ends for whoever has it. */
+    zoneTimes: readonly Attendance[];
+}
+
+/**
+ * A day's team and its time slots.
+ */
+interface DayPlan {
+    team: Team;
+    slots: readonly Span[];
+}
+
+/**
+ * A way to cut the day, or a part of it, into time slots, and what it costs.
+ */
+interface SlotPlan {
+    slots: readonly Span[];
+    cost: number;
+}
+
+/**
+ * A time that a time slot must start at, or must not.
+ */
+interface CutRule {
+    time: number;
+    isCut: boolean;
 }
 
 /**
@@ -117,14 +146,32 @@ interface Filling {
 /** The meal break, when every Walgreens pharmacy is closed: 1:30 PM to 2 PM. */
 const MEAL: Span = { start: 13.5 * MINUTES_PER_HOUR, end: 14 * MINUTES_PER_HOUR };
 
-/** A time slot lasts one to three hours. A stretch longer than that is cut every two hours. */
+/** A time slot lasts one to three hours, and two where it can. */
 const SHORTEST_SLOT_MINUTES = 60;
 const LONGEST_SLOT_MINUTES = 180;
 const USUAL_SLOT_MINUTES = 120;
 
 /**
- * The order comes in at noon, and one of those who start then has it. They are back in the zones with the first time
- * slot that starts at 3 PM or later, which is at 4 PM at the latest where the day allows.
+ * What a way of cutting the day into time slots costs, so that the least costly is taken. A slot of the usual two hours
+ * costs nothing. A shorter one costs each technician on it for every minute it is short, and a longer one a little less
+ * for every minute over: three hours at a station are better than one hour and a move. A technician on a slot's row
+ * while not in costs little, enough to choose between two ways that are otherwise as good.
+ */
+const SHORT_MINUTE_COST = 20;
+const LONG_MINUTE_COST = 18;
+const AWAY_MINUTE_COST = 1;
+
+/**
+ * Someone in for a part of a slot only is an extra on it, and the slot starts and ends where someone comes in or
+ * leaves. A slot that is not so costs more than a whole day's slots, and a row more than the sheet has costs more
+ * again: such a slot is only made to keep the day to the sheet's rows.
+ */
+const LAST_RESORT_COST = 1_000_000;
+const EXTRA_ROW_COST = 100_000_000;
+
+/**
+ * The order comes in at noon, and one of those who start then has it. They are back in the zones at 4 PM, or at 3 PM
+ * on a day when someone else comes in or leaves then and a time slot starts with it.
  */
 const ORDER_START = 12 * MINUTES_PER_HOUR;
 const ORDER_END_EARLIEST = 15 * MINUTES_PER_HOUR;
@@ -136,11 +183,14 @@ const NOON = 12 * MINUTES_PER_HOUR;
 /** With one technician, they have the whole Green Zone. With two, the other fills. */
 const SMALL_TEAM_ROLES: readonly Role[] = [['outWindow', 'driveThru'], ['fill1']];
 
+/** From three technicians on, one at each of the stations that are always manned. */
+const STATION_ROLES: readonly Role[] = [['outWindow'], ['driveThru'], ['fill1']];
+
 /**
- * From three technicians on, one at each station, filled in this order. The Yellow Zone is there to support, so the
- * fourth goes to it before a second one fills. The sixth is at the Out Window beside the one already there.
+ * Where the technicians beyond those go, in this order. The Yellow Zone is there to support, so it comes before a
+ * second one who fills. The third is at the Out Window beside the one already there.
  */
-const STATION_ROLES: readonly Role[] = [['outWindow'], ['driveThru'], ['fill1'], ['yellow'], ['fill2'], ['outWindow']];
+const EXTRA_ROLES: readonly Role[] = [['yellow'], ['fill2'], ['outWindow']];
 
 /** Where anyone after that goes: the Yellow Zone. */
 const SPARE_ROLE: Role = ['yellow'];
@@ -224,15 +274,10 @@ export function planRotation(
         return null;
     }
 
-    const technicianIds = listTurns(attendances, boardDate);
-    const orderShift = findOrderShift(technicianIds, attendances);
-    const cutSlots = listSlots(openStretches, attendances);
-    const slots = orderShift ? cutForOrder(cutSlots) : cutSlots;
-    const order = orderShift && { ...orderShift, end: findOrderEnd(orderShift, slots) };
-    const team: Team = { technicianIds, attendances, order };
+    const { team, slots } = planDay(openStretches, listTurns(attendances, boardDate), attendances);
 
     return {
-        timeSlots: fillSlots(fitSlots(slots, team), team),
+        timeSlots: fillSlots(slots, team),
         tasks: planTasks(team, day, clockFormat),
     };
 }
@@ -354,131 +399,196 @@ function findOrderShift(technicianIds: readonly number[], attendances: readonly 
 }
 
 /**
- * The day's time slots: each open stretch, cut wherever someone comes in or leaves.
+ * The day's team and its time slots. The order ends at 4 PM, or at 3 PM with a slot that starts then: on a day when
+ * someone else comes in or leaves at 3 PM both are tried, and the less costly day is taken.
  */
-function listSlots(openStretches: readonly Span[], attendances: readonly Attendance[]): Span[] {
-    const changes = attendances.flatMap((attendance) => [attendance.start, attendance.end]);
-    const slots: Span[] = [];
-    for (const stretch of openStretches) {
-        const cuts = [...new Set(changes)]
-            .filter((change) => change > stretch.start && change < stretch.end)
-            .sort((a, b) => a - b);
-        let start = stretch.start;
-        for (const end of [...cuts, stretch.end]) {
-            // Nobody comes or goes for a long while: cut it every two hours, so the stations still change hands.
-            while (end - start > LONGEST_SLOT_MINUTES) {
-                slots.push({ start, end: start + USUAL_SLOT_MINUTES });
-                start += USUAL_SLOT_MINUTES;
-            }
-            slots.push({ start, end });
-            start = end;
-        }
-    }
+function planDay(
+    openStretches: readonly Span[],
+    technicianIds: readonly number[],
+    attendances: readonly Attendance[]
+): DayPlan {
+    const orderShift = findOrderShift(technicianIds, attendances);
+    const createTeam = (orderEnd: number): Team => {
+        const order = orderShift && { ...orderShift, end: Math.min(orderEnd, orderShift.end) };
+        const zoneTimes = attendances
+            .map((attendance) =>
+                order && attendance === orderShift ? { ...attendance, start: order.end } : attendance
+            )
+            .filter((time) => time.end > time.start);
 
-    return slots;
-}
-
-/**
- * Makes sure a slot starts at 3 PM or at 4 PM, for whoever has the order to come back into the zones with. When none
- * does, the slot that runs through 4 PM (or else through 3 PM) is cut in two there, if both halves are long enough.
- */
-function cutForOrder(slots: readonly Span[]): Span[] {
-    const hasSlotStart = slots.some((slot) => slot.start === ORDER_END_EARLIEST || slot.start === ORDER_END_LATEST);
-    for (const cut of [ORDER_END_LATEST, ORDER_END_EARLIEST]) {
-        const slotIndex = slots.findIndex(
-            (slot) => cut - slot.start >= SHORTEST_SLOT_MINUTES && slot.end - cut >= SHORTEST_SLOT_MINUTES
-        );
-        if (!hasSlotStart && slotIndex !== -1) {
-            const slot = slots[slotIndex];
-            const halves = [
-                { start: slot.start, end: cut },
-                { start: cut, end: slot.end },
-            ];
-
-            return [...slots.slice(0, slotIndex), ...halves, ...slots.slice(slotIndex + 1)];
-        }
-    }
-
-    return [...slots];
-}
-
-/**
- * When whoever has the order is back in the zones: with the first slot that starts at 3 PM or later, or when their
- * shift ends if that comes first.
- */
-function findOrderEnd(orderShift: Attendance, slots: readonly Span[]): number {
-    const nextSlot = slots.find((slot) => slot.start >= ORDER_END_EARLIEST);
-
-    return Math.min(nextSlot?.start ?? orderShift.end, orderShift.end);
-}
-
-/**
- * Who is in the zones during a time slot, in the order of their turns. Whoever has the order is not, for as long as
- * they have it.
- */
-function listPresent({ technicianIds, attendances, order }: Team, slot: Span): Present {
-    const isIn = (technicianId: number, isCounted: (attendance: Attendance) => boolean) =>
-        attendances.some((attendance) => attendance.technicianId === technicianId && isCounted(attendance));
-    const inZones = technicianIds.filter((id) => id !== order?.technicianId || !isOverlapping(order, slot));
-    const whole = inZones.filter((id) => isIn(id, (attendance) => isCovering(attendance, slot)));
-    const part = inZones.filter(
-        (id) => !whole.includes(id) && isIn(id, (attendance) => isOverlapping(attendance, slot))
-    );
-
-    return { whole, part };
-}
-
-/**
- * Brings the slots down to the sheet's eight rows where it can, by joining two that follow each other. The two that
- * are joined are those where the fewest people come or go in between, and not the opening or the closing slot unless
- * nothing else can be joined. Two slots are not joined across the meal break, past three hours, or where the order
- * ends.
- */
-function fitSlots(slots: readonly Span[], team: Team): Span[] {
-    const listPeople = (slot: Span) => {
-        const { whole, part } = listPresent(team, slot);
-
-        return [...whole, ...part];
+        return { technicianIds, attendances, order, zoneTimes };
     };
 
-    const fitted = [...slots];
-    while (fitted.length > DEFAULT_TIME_SLOT_COUNT) {
-        const joins = fitted.slice(0, -1).flatMap((slot, slotIndex) => {
-            const nextSlot = fitted[slotIndex + 1];
-            const joined = { start: slot.start, end: nextSlot.end };
-            const isAllowed =
-                slot.end === nextSlot.start &&
-                joined.end - joined.start <= LONGEST_SLOT_MINUTES &&
-                slot.end !== team.order?.end;
-            if (!isAllowed) {
-                return [];
-            }
-
-            // Someone in only one of the two slots would be on the board for time they are not there.
-            const people = listPeople(slot);
-            const nextPeople = listPeople(nextSlot);
-            const leaving = people.filter((id) => !nextPeople.includes(id));
-            const coming = nextPeople.filter((id) => !people.includes(id));
-            const minutesAway =
-                leaving.length * (nextSlot.end - nextSlot.start) + coming.length * (slot.end - slot.start);
-            const isAtDayEdge = slotIndex === 0 || slotIndex + 1 === fitted.length - 1;
-
-            return [{ slotIndex, joined, minutesAway, isAtDayEdge }];
-        });
-        if (joins.length === 0) {
-            break;
-        }
-
-        const [best] = joins.sort(
-            (a, b) =>
-                Number(a.isAtDayEdge) - Number(b.isAtDayEdge) ||
-                a.minutesAway - b.minutesAway ||
-                a.joined.end - a.joined.start - (b.joined.end - b.joined.start)
-        );
-        fitted.splice(best.slotIndex, 2, best.joined);
+    // Whoever has the order comes back into the zones, unless they go home first. A slot starts at 3 PM when they
+    // are back then, and only then.
+    const isBackInZones = orderShift !== undefined && orderShift.end > ORDER_END_EARLIEST;
+    const isChangeAtEarliest = attendances.some(
+        (attendance) =>
+            attendance !== orderShift &&
+            (attendance.start === ORDER_END_EARLIEST || attendance.end === ORDER_END_EARLIEST)
+    );
+    const lateTeam = createTeam(ORDER_END_LATEST);
+    const ways: { team: Team; cutRule: CutRule | undefined }[] = [
+        { team: lateTeam, cutRule: isBackInZones ? { time: ORDER_END_EARLIEST, isCut: false } : undefined },
+    ];
+    if (isBackInZones && isChangeAtEarliest) {
+        ways.push({ team: createTeam(ORDER_END_EARLIEST), cutRule: { time: ORDER_END_EARLIEST, isCut: true } });
     }
 
-    return fitted;
+    let best: (DayPlan & { cost: number }) | undefined;
+    for (const { team, cutRule } of ways) {
+        const plan = planSlots(openStretches, team, cutRule);
+        if (plan && (!best || plan.cost < best.cost)) {
+            best = { team, slots: plan.slots, cost: plan.cost };
+        }
+    }
+
+    // A stretch can always be cut hour by hour, so one of the ways always has a plan.
+    return best ?? { team: lateTeam, slots: openStretches };
+}
+
+/**
+ * Cuts the open stretches into time slots, the least costly way that is allowed, with no more rows than the sheet has
+ * where that can be. Undefined when no way is allowed.
+ */
+function planSlots(openStretches: readonly Span[], team: Team, cutRule: CutRule | undefined): SlotPlan | undefined {
+    // Where someone comes in or leaves, the order's end among them, where the pharmacy opens and closes, and noon,
+    // when the order comes in.
+    const changes = new Set([
+        ORDER_START,
+        ...[...team.attendances, ...team.zoneTimes, ...openStretches].flatMap((span) => [span.start, span.end]),
+    ]);
+
+    // The best plans for the stretches so far, by how many slots they make.
+    let plans = new Map<number, SlotPlan>([[0, { slots: [], cost: 0 }]]);
+    for (const stretch of openStretches) {
+        const stretchPlans = planStretch(stretch, team, changes, cutRule);
+        const longerPlans = new Map<number, SlotPlan>();
+        for (const [count, plan] of plans) {
+            for (const [stretchCount, stretchPlan] of stretchPlans) {
+                keepBetter(longerPlans, count + stretchCount, {
+                    slots: [...plan.slots, ...stretchPlan.slots],
+                    cost: plan.cost + stretchPlan.cost,
+                });
+            }
+        }
+        plans = longerPlans;
+    }
+
+    // Fewest slots first, so of two plans that cost the same the shorter board is taken.
+    let best: SlotPlan | undefined;
+    for (const [count, plan] of [...plans].sort(([count], [otherCount]) => count - otherCount)) {
+        const cost = plan.cost + Math.max(0, count - DEFAULT_TIME_SLOT_COUNT) * EXTRA_ROW_COST;
+        if (!best || cost < best.cost) {
+            best = { slots: plan.slots, cost };
+        }
+    }
+
+    return best;
+}
+
+/**
+ * The least costly ways to cut one open stretch into time slots, by how many slots they make. Each is built up from the
+ * best ways to cut the stretch up to an earlier time, so no way is worked out twice.
+ */
+function planStretch(
+    stretch: Span,
+    team: Team,
+    changes: ReadonlySet<number>,
+    cutRule: CutRule | undefined
+): Map<number, SlotPlan> {
+    const times = listSlotEdges([stretch]);
+    const plansTo = times.map(() => new Map<number, SlotPlan>());
+    plansTo[0].set(0, { slots: [], cost: 0 });
+
+    for (let endIndex = 1; endIndex < times.length; endIndex++) {
+        const isCutForbidden = cutRule?.isCut === false && cutRule.time === times[endIndex];
+        if (isCutForbidden && endIndex < times.length - 1) {
+            continue;
+        }
+
+        // Earliest start first: of two plans that cost the same, the one whose last slot is longer is kept.
+        for (let startIndex = 0; startIndex < endIndex; startIndex++) {
+            const slot = { start: times[startIndex], end: times[endIndex] };
+            const cost = countSlotCost(slot, team, changes, cutRule);
+            if (cost === undefined) {
+                continue;
+            }
+
+            for (const [count, plan] of plansTo[startIndex]) {
+                keepBetter(plansTo[endIndex], count + 1, { slots: [...plan.slots, slot], cost: plan.cost + cost });
+            }
+        }
+    }
+
+    return plansTo[times.length - 1];
+}
+
+/**
+ * Keeps a plan as the best with its number of slots, unless one that costs no more is kept already.
+ */
+function keepBetter(plans: Map<number, SlotPlan>, count: number, plan: SlotPlan): void {
+    const best = plans.get(count);
+    if (!best || plan.cost < best.cost) {
+        plans.set(count, plan);
+    }
+}
+
+/**
+ * What a time slot costs. Undefined when it is not allowed: one shorter than an hour or longer than three, or one that
+ * runs through a time a slot has to start at.
+ *
+ * @param changes the times a slot that someone is on for a part only starts and ends at
+ */
+function countSlotCost(
+    slot: Span,
+    team: Team,
+    changes: ReadonlySet<number>,
+    cutRule: CutRule | undefined
+): number | undefined {
+    const minutes = slot.end - slot.start;
+    const isCutInside = cutRule?.isCut === true && cutRule.time > slot.start && cutRule.time < slot.end;
+    if (minutes < SHORTEST_SLOT_MINUTES || minutes > LONGEST_SLOT_MINUTES || isCutInside) {
+        return undefined;
+    }
+
+    // The stations are manned by those in for the whole slot, so that none is empty while someone is away.
+    const { whole, part } = listPresent(team, slot);
+    const isAtChanges = changes.has(slot.start) && changes.has(slot.end);
+    const isLastResort = part.length > 0 && (whole.length < STATION_ROLES.length || !isAtChanges);
+
+    const minuteCost =
+        minutes < USUAL_SLOT_MINUTES
+            ? (USUAL_SLOT_MINUTES - minutes) * SHORT_MINUTE_COST
+            : (minutes - USUAL_SLOT_MINUTES) * LONG_MINUTE_COST;
+    const minutesAway = sum(part.map((technicianId) => minutes - countMinutesIn(team, technicianId, slot)));
+
+    return (
+        (whole.length + part.length) * minuteCost +
+        minutesAway * AWAY_MINUTE_COST +
+        (isLastResort ? LAST_RESORT_COST : 0)
+    );
+}
+
+/**
+ * The minutes of a time slot a technician is in the zones for.
+ */
+function countMinutesIn({ zoneTimes }: Team, technicianId: number, slot: Span): number {
+    const ownTimes = zoneTimes.filter((time) => time.technicianId === technicianId);
+
+    return sum(ownTimes.map((time) => Math.max(0, Math.min(time.end, slot.end) - Math.max(time.start, slot.start))));
+}
+
+/**
+ * Who is in the zones during a time slot, in the order of their turns: for all of it, or for a part of it only.
+ */
+function listPresent({ technicianIds, zoneTimes }: Team, slot: Span): Present {
+    const isIn = (technicianId: number, isCounted: (time: Attendance) => boolean) =>
+        zoneTimes.some((time) => time.technicianId === technicianId && isCounted(time));
+    const whole = technicianIds.filter((id) => isIn(id, (time) => isCovering(time, slot)));
+    const part = technicianIds.filter((id) => !whole.includes(id) && isIn(id, (time) => isOverlapping(time, slot)));
+
+    return { whole, part };
 }
 
 /**
@@ -493,8 +603,10 @@ function fillSlots(slots: readonly Span[], team: Team): TimeSlot[] {
     const countPeople = (slotIndex: number) => presents[slotIndex].whole.length + presents[slotIndex].part.length;
     const fewestFirst = slots.map((_slot, slotIndex) => slotIndex).sort((a, b) => countPeople(a) - countPeople(b));
 
-    // Who has which role in each slot, once it is given out, and the minutes each technician has at each station.
-    const rolesBySlot = slots.map(() => new Map<number, Role>());
+    // The roles of each slot, most important first, and which of them each technician has once it is given out. Then
+    // the minutes each technician has at each station.
+    const rolesBySlot = slots.map((_slot, slotIndex) => listRoles(countPeople(slotIndex)));
+    const roleIndexesBySlot = slots.map(() => new Map<number, number>());
     const minutesAt = new Map<number, Map<ZoneKey, number>>();
 
     // The role a technician has in the slot they work before a given one (step -1) or after it (step 1). Undefined
@@ -503,16 +615,18 @@ function fillSlots(slots: readonly Span[], team: Team): TimeSlot[] {
         for (let index = slotIndex + step; index >= 0 && index < slots.length; index += step) {
             const { whole, part } = presents[index];
             if (whole.includes(technicianId) || part.includes(technicianId)) {
-                return rolesBySlot[index].get(technicianId);
+                const roleIndex = roleIndexesBySlot[index].get(technicianId);
+
+                return roleIndex === undefined ? undefined : rolesBySlot[index][roleIndex];
             }
         }
 
         return undefined;
     };
 
-    for (const slotIndex of fewestFirst) {
-        const { whole, part } = presents[slotIndex];
-        const roles = listRoles(countPeople(slotIndex));
+    // Gives some of a slot's technicians one role each, from a given role on.
+    const giveOut = (slotIndex: number, technicianIds: readonly number[], firstRoleIndex: number) => {
+        const roles = rolesBySlot[slotIndex].slice(firstRoleIndex, firstRoleIndex + technicianIds.length);
         const countCost = (technicianId: number, role: Role) => {
             const minutes = role.map((zone) => minutesAt.get(technicianId)?.get(zone) ?? 0);
             const rolesAround = [findNextRole(technicianId, slotIndex, -1), findNextRole(technicianId, slotIndex, 1)];
@@ -520,21 +634,24 @@ function fillSlots(slots: readonly Span[], team: Team): TimeSlot[] {
             return sum(minutes) + sum(rolesAround.map((roleAround) => countRepeatCost(role, roleAround)));
         };
 
-        // Those in for the whole slot take the stations that matter most. Someone in for a part of it takes what is
-        // left, so a station that must be manned is not left empty while they are away.
-        const holders = [
-            ...assignRoles(whole, roles.slice(0, whole.length), countCost),
-            ...assignRoles(part, roles.slice(whole.length), countCost),
-        ];
-        holders.forEach((technicianId, roleIndex) => {
-            const role = roles[roleIndex];
+        assignRoles(technicianIds, roles, countCost).forEach((technicianId, index) => {
             const minutes = minutesAt.get(technicianId) ?? new Map<ZoneKey, number>();
-            for (const zone of role) {
+            for (const zone of roles[index]) {
                 minutes.set(zone, (minutes.get(zone) ?? 0) + slots[slotIndex].end - slots[slotIndex].start);
             }
             minutesAt.set(technicianId, minutes);
-            rolesBySlot[slotIndex].set(technicianId, role);
+            roleIndexesBySlot[slotIndex].set(technicianId, firstRoleIndex + index);
         });
+    };
+
+    // Those in for a whole slot take the stations that matter most. Someone in for a part of it takes what is left,
+    // so a station that must be manned is not left empty while they are away. That leaves them no choice, so theirs
+    // are given out before anyone else's, and the slots around are given out to fit.
+    for (const slotIndex of fewestFirst) {
+        giveOut(slotIndex, presents[slotIndex].part, presents[slotIndex].whole.length);
+    }
+    for (const slotIndex of fewestFirst) {
+        giveOut(slotIndex, presents[slotIndex].whole, 0);
     }
 
     return slots.map((slot, slotIndex) => {
@@ -543,10 +660,12 @@ function fillSlots(slots: readonly Span[], team: Team): TimeSlot[] {
             number[]
         >;
 
-        // A Map keeps the order its entries were added in, which is the order of the roles: at the Out Window, the
-        // one whose station it is comes before the one who is spare.
-        for (const [technicianId, role] of rolesBySlot[slotIndex]) {
-            for (const zone of role) {
+        // In the order of the roles: at the Out Window, the one whose station it is comes before the extra.
+        const byRole = [...roleIndexesBySlot[slotIndex]].sort(
+            ([, roleIndex], [, otherIndex]) => roleIndex - otherIndex
+        );
+        for (const [technicianId, roleIndex] of byRole) {
+            for (const zone of rolesBySlot[slotIndex][roleIndex]) {
                 assignments[zone].push(technicianId);
             }
         }
@@ -575,7 +694,7 @@ function listRoles(headCount: number): Role[] {
         return SMALL_TEAM_ROLES.slice(0, headCount);
     }
 
-    const roles = STATION_ROLES.slice(0, headCount);
+    const roles = [...STATION_ROLES, ...EXTRA_ROLES].slice(0, headCount);
     while (roles.length < headCount) {
         roles.push(SPARE_ROLE);
     }

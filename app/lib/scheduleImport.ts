@@ -29,8 +29,8 @@ export interface RosterMatch {
     technician: Technician;
 
     /**
-     * False when only the last name and the first letter of the first name are the same: the roster's "Gabby" for the
-     * schedule's "Gabrielle".
+     * False when only the last name and the first letter of the first name are the same: the roster's "Sam" for the
+     * schedule's "Samuel".
      */
     isSameName: boolean;
 }
