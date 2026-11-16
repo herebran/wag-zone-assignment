@@ -7,7 +7,7 @@
 import { createBackup, type Backup } from '@/lib/backup';
 import { createBlankBoard } from '@/lib/board';
 import { toIsoDate } from '@/lib/dates';
-import { DEFAULT_ROLE, sortTechnicians, type TechnicianNames } from '@/lib/names';
+import { abbreviateNames, DEFAULT_ROLE, sortTechnicians, type TechnicianNames } from '@/lib/names';
 import type { Board, SavedBoard, Settings, Technician, ZoneKey } from '@/lib/records';
 import { fillBoardFromShifts } from '@/lib/rotation';
 import type { WeeklySchedule } from '@/lib/schedule';
@@ -123,8 +123,8 @@ export interface Pharmacy {
 
     /**
      * Fills boards in from a week's schedule: each day's time slots, stations and tasks (lib/rotation.ts). The
-     * technicians the roster lacks are added to it. Undo takes back the change to the open board. Another day's board
-     * is saved as it is filled in, over the one that day had.
+     * technicians the roster lacks are added to it, each with an abbreviation made from their name. Undo takes back the
+     * change to the open board. Another day's board is saved as it is filled in, over the one that day had.
      *
      * @param boardDates the days of the schedule to fill in
      */
@@ -412,15 +412,16 @@ export function createPharmacy({
             // Everyone on the chosen days' boards needs an id: their own from the roster, or a new one.
             const matches = matchRoster(schedule.technicians, roster.technicians);
             const technicianIds = new Map(matches.map((match) => [match.scheduled, match.technician.id]));
-            const addedTechnicians: Technician[] = [];
-            for (const person of listScheduledOn(schedule, boardDates)) {
-                if (!technicianIds.has(person)) {
-                    const id = roster.nextTechnicianId + addedTechnicians.length;
-                    const { firstName, lastName } = person;
-                    const createdAt = changedAt.toISOString();
-                    addedTechnicians.push({ id, firstName, lastName, abbreviation: '', role: DEFAULT_ROLE, createdAt });
-                    technicianIds.set(person, id);
-                }
+            const newPeople = listScheduledOn(schedule, boardDates).filter((person) => !technicianIds.has(person));
+            const abbreviations = abbreviateNames(newPeople, roster.technicians);
+            const addedTechnicians = newPeople.map(({ firstName, lastName }, index): Technician => {
+                const id = roster.nextTechnicianId + index;
+                const createdAt = changedAt.toISOString();
+
+                return { id, firstName, lastName, abbreviation: abbreviations[index], role: DEFAULT_ROLE, createdAt };
+            });
+            for (const [index, person] of newPeople.entries()) {
+                technicianIds.set(person, addedTechnicians[index].id);
             }
             if (addedTechnicians.length > 0) {
                 roster = {

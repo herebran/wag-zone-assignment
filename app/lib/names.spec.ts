@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+    abbreviateNames,
     findTechnician,
     formatBoardName,
     formatExportName,
     formatFullName,
-    formatInitials,
     formatRosterName,
     sortTechnicians,
     technicianNamesSchema,
@@ -79,10 +79,57 @@ describe('names', () => {
         expect(isTaken({ firstName: 'Jane', lastName: 'Doe', abbreviation: 'ABCDEFGH' })).toBe(true);
     });
 
-    it('writes whole names, initials and the names of the list to assign from', () => {
+    it('abbreviates people joining the roster by their initials, whatever else their names hold', () => {
+        const people = [
+            createTechnician(1, 'Jane', 'Doe'),
+            createTechnician(2, 'ana', 'de la Cruz'),
+            createTechnician(3, 'Pat', "O'Neil"),
+            createTechnician(4, 'Maria', 'Garcia-Lopez'),
+            createTechnician(5, 'Álvaro', 'Zimmer'),
+        ];
+
+        expect(abbreviateNames(people, [])).toEqual(['JD', 'AD', 'PO', 'MG', 'ÁZ']);
+        expect(abbreviateNames([], SAMPLE_TECHNICIANS)).toEqual([]);
+    });
+
+    it('gives people with the same initials as many more letters as tell them apart', () => {
+        const janeDoe = createTechnician(1, 'Jane', 'Doe');
+        const johnDavis = createTechnician(2, 'John', 'Davis');
+        const johnDoe = createTechnician(3, 'John', 'Doe');
+        const jackDavis = createTechnician(4, 'Jack', 'Davis');
+        const samLee = createTechnician(5, 'Sam', 'Lee');
+
+        // Letters of the last name first. They are of no help when it is the same, so the first name gives them.
+        expect(abbreviateNames([janeDoe, johnDavis, samLee], [])).toEqual(['JDO', 'JDA', 'SL']);
+        expect(abbreviateNames([janeDoe, johnDoe], [])).toEqual(['JAD', 'JOD']);
+
+        // "JAD" would be Jack Davis as much as Jane Doe.
+        expect(abbreviateNames([janeDoe, johnDoe, jackDavis], [])).toEqual(['JADO', 'JOD', 'JDA']);
+
+        // No letters tell two people of one name apart, so they get none.
+        expect(abbreviateNames([janeDoe, janeDoe, samLee], [])).toEqual(['', '', 'SL']);
+
+        // All in capitals, however the names are written. A letter that makes two capitals counts as two.
+        const people = [createTechnician(6, 'jo', 'groß'), createTechnician(7, 'jo', 'grote')];
+        expect(abbreviateNames(people, [])).toEqual(['JGROS', 'JGROT']);
+    });
+
+    it('gives no one the initials or the abbreviation of someone on the roster', () => {
+        // On the roster: Jane Doe (JD), Sam Lee with no abbreviation, and Maria Garcia-Lopez (MGL).
+        const abbreviate = (firstName: string, lastName: string) =>
+            abbreviateNames([createTechnician(7, firstName, lastName)], SAMPLE_TECHNICIANS)[0];
+
+        expect(abbreviate('John', 'Davis')).toBe('JDA');
+        expect(abbreviate('Sara', 'Long')).toBe('SLO');
+
+        // "MGL" is Maria's.
+        expect(abbreviate('Mia', 'Glass')).toBe('MIG');
+        expect(abbreviate('Ann', 'Hill')).toBe('AH');
+    });
+
+    it('writes whole names and the names of the list to assign from', () => {
         expect(formatFullName(jane)).toBe('Jane Doe');
         expect(formatExportName(jane)).toBe('Jane Doe');
-        expect(formatInitials(createTechnician(1, 'maria', 'garcia'))).toBe('MG');
         expect(formatRosterName(jane, 'firstName')).toBe('Jane Doe (JD)');
         expect(formatRosterName(jane, 'lastName')).toBe('Doe, Jane (JD)');
         expect(formatRosterName(sam, 'lastName')).toBe('Lee, Sam');

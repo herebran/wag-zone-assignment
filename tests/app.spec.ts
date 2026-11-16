@@ -181,14 +181,14 @@ test('generates the boards of a week from a schedule saved as a PDF, with no con
     await expect(page.getByText('3 boards generated. 6 technicians added to the roster.')).toBeVisible();
 
     // Today's board: seven time slots from opening to closing, and the tasks. Ana De La Cruz starts at noon, so she
-    // has the order.
+    // has the order. She is new on the roster, and is written by the initials she was added with.
     await expect(page.getByRole('combobox', { name: 'Start of time slot 1' })).toHaveText('9:00 AM');
     await expect(page.getByRole('combobox', { name: 'End of time slot 2' })).toHaveText('12:00 PM');
     await expect(page.getByRole('combobox', { name: 'End of time slot 7' })).toHaveText('9:00 PM');
     await expect(page.getByRole('textbox', { name: 'When, MQ' })).toHaveValue('Opening');
     await expect(page.getByRole('textbox', { name: 'When, OOS/PFL' })).toHaveValue('12 PM - 4 PM');
     const orderRow = page.getByRole('row', { name: /OOS\/PFL/ });
-    await expect(orderRow.getByRole('button', { name: 'Ana D.' })).toBeVisible();
+    await expect(orderRow.getByRole('button', { name: 'AD', exact: true })).toBeVisible();
 
     // The boards and the roster are saved like any other change.
     await page.reload();
@@ -197,7 +197,14 @@ test('generates the boards of a week from a schedule saved as a PDF, with no con
     );
     await expect(page.getByRole('combobox', { name: 'End of time slot 7' })).toHaveText('9:00 PM');
     await page.getByRole('tab', { name: 'Technicians' }).click();
-    await expect(page.getByRole('table', { name: 'Pharmacy roster' }).getByRole('row')).toHaveCount(7);
+    const roster = page.getByRole('table', { name: 'Pharmacy roster' });
+    await expect(roster.getByRole('row')).toHaveCount(7);
+    await expect(
+        roster
+            .getByRole('row', { name: /Ana De La Cruz/ })
+            .getByRole('cell')
+            .nth(1)
+    ).toHaveText('AD');
 
     expect(pageErrors).toEqual([]);
 });

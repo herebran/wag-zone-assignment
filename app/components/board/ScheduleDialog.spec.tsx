@@ -84,7 +84,9 @@ describe('ScheduleDialog', () => {
         expect(screen.getByRole('combobox', { name: 'End of time slot 7' })).toHaveTextContent('9:00 PM');
         expect(screen.getByRole('textbox', { name: 'When, MQ' })).toHaveValue('Opening');
         expect(screen.getAllByRole('button', { name: 'JD' }).length).toBeGreaterThan(1);
-        expect(screen.getAllByRole('button', { name: 'Ana D.' }).length).toBeGreaterThan(1);
+
+        // Ana De La Cruz is new on the roster, and came with her initials as her abbreviation.
+        expect(screen.getAllByRole('button', { name: 'AD' }).length).toBeGreaterThan(1);
 
         await user.click(screen.getByRole('button', { name: 'Undo' }));
         expect(pharmacy.getState().board).toEqual(createBlankBoard());

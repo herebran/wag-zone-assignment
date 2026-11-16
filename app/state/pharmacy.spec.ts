@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { addTimeSlot, assignTechnician, createBlankBoard, setIc3Amount } from '@/lib/board';
+import type { Technician } from '@/lib/records';
 import { readWeeklySchedule } from '@/lib/schedule';
 import { DEFAULT_SETTINGS } from '@/lib/settings';
 import { createPharmacy } from '@/state/pharmacy';
@@ -30,6 +31,10 @@ function createTestPharmacy(storage: Storage | null = createMemoryStorage()) {
     });
 
     return { pharmacy, storage, clock };
+}
+
+function describeTechnician({ id, firstName, lastName, abbreviation }: Technician): string {
+    return `${id} ${firstName} ${lastName} (${abbreviation})`;
 }
 
 describe('pharmacy', () => {
@@ -210,13 +215,13 @@ describe('pharmacy', () => {
 
         const result = pharmacy.importSchedule(SCHEDULE, [TODAY, SATURDAY]);
 
-        // Everyone in on the two days who is not Jane, with the ids after hers.
-        expect(result.addedTechnicians.map(({ id, firstName, lastName }) => `${id} ${firstName} ${lastName}`)).toEqual([
-            '2 Samuel Lee',
-            '3 Maria Garcia-Lopez',
-            '4 Alejandro Hernandez',
-            '5 Ana De La Cruz',
-            "6 Pat O'Neil",
+        // Everyone in on the two days who is not Jane, with the ids after hers and their initials as abbreviation.
+        expect(result.addedTechnicians.map(describeTechnician)).toEqual([
+            '2 Samuel Lee (SL)',
+            '3 Maria Garcia-Lopez (MG)',
+            '4 Alejandro Hernandez (AH)',
+            '5 Ana De La Cruz (AD)',
+            "6 Pat O'Neil (PO)",
         ]);
         expect(result).toMatchObject({ shownZones: [], unsavedDates: [] });
         expect(listener).toHaveBeenCalledTimes(1);
@@ -224,7 +229,7 @@ describe('pharmacy', () => {
         const state = pharmacy.getState();
         expect(state.technicians).toHaveLength(6);
         expect(state.technicians.find((technician) => technician.id === 4)).toMatchObject({
-            abbreviation: '',
+            abbreviation: 'AH',
             role: 'Tech',
         });
         expect(state.savedBoardDates).toEqual([SATURDAY, TODAY]);
@@ -242,6 +247,23 @@ describe('pharmacy', () => {
         expect(reopened.getState().board.timeSlots[0]).toMatchObject({ startTime: '09:00', endTime: '11:00' });
         expect(reopened.getState().technicians).toHaveLength(6);
         expect(reopened.addTechnician(SAM).id).toBe(7);
+    });
+
+    it('gives someone a schedule adds more letters where the roster has their initials or their abbreviation', () => {
+        const { pharmacy } = createTestPharmacy();
+
+        // Her initials are Samuel Lee's, and her abbreviation is what Alejandro Hernandez's would be.
+        const sara = pharmacy.addTechnician({ firstName: 'Sara', lastName: 'Long', abbreviation: 'AH' });
+
+        expect(pharmacy.importSchedule(SCHEDULE, [TODAY]).addedTechnicians.map(describeTechnician)).toEqual([
+            '2 Jane Doe (JD)',
+            '3 Samuel Lee (SLE)',
+            '4 Maria Garcia-Lopez (MG)',
+            '5 Alejandro Hernandez (AHE)',
+            '6 Ana De La Cruz (AD)',
+            "7 Pat O'Neil (PO)",
+        ]);
+        expect(pharmacy.getState().technicians.find((technician) => technician.id === sara.id)).toEqual(sara);
     });
 
     it('fills a board in again without adding anyone twice, and undoes the open board only', () => {
