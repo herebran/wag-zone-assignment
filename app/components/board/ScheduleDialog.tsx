@@ -76,7 +76,7 @@ export default function ScheduleDialog({ onClose }: ScheduleDialogProps) {
 
     return (
         <Dialog open onClose={onClose} maxWidth='sm' fullWidth aria-labelledby={titleId}>
-            <DialogTitle id={titleId}>Generate boards from a schedule</DialogTitle>
+            <DialogTitle id={titleId}>Generate boards from an ESS schedule</DialogTitle>
             {reading.status === 'read' ? (
                 <ScheduleChoice
                     // A schedule for another week starts with its own days chosen.
@@ -90,10 +90,12 @@ export default function ScheduleDialog({ onClose }: ScheduleDialogProps) {
                     <DialogContent>
                         <Stack spacing={2}>
                             <DialogContentText>
-                                Choose the weekly schedule from Employee Self Service (its "Summary"), saved as a PDF.
-                                Each day's board is filled in from the technicians' shifts: the time slots, who is at
-                                each station, and who has each task. Lunch, the delivery and what is written for each
-                                task are set on the Settings tab, under "Autogeneration configuration".
+                                Select an Employee Self Service weekly schedule ("Summary" PDF). Its shift times are
+                                used to automatically fill in time slots, stations, and tasks.
+                            </DialogContentText>
+                            <DialogContentText>
+                                You can adjust delivery hours and task due times in{' '}
+                                <strong>Settings&nbsp;&gt;&nbsp;Autogeneration configuration</strong>.
                             </DialogContentText>
                             {reading.status === 'failed' && <Alert severity='error'>{reading.message}</Alert>}
                         </Stack>
@@ -107,7 +109,7 @@ export default function ScheduleDialog({ onClose }: ScheduleDialogProps) {
                             loadingPosition='start'
                             onClick={chooseFile}
                         >
-                            {reading.status === 'reading' ? 'Reading the schedule' : 'Choose a PDF…'}
+                            {reading.status === 'reading' ? 'Reading the schedule' : 'Select PDF…'}
                         </Button>
                     </DialogActions>
                 </>
@@ -139,7 +141,7 @@ async function readSchedule(file: File, today: Date): Promise<WeeklySchedule> {
 function describeFailure(error: unknown): string {
     return error instanceof ScheduleError
         ? error.message
-        : 'That file could not be read. Choose the schedule saved as a PDF, not as a picture or a web page.';
+        : 'That file could not be read. Select the schedule saved as a PDF, not as a picture or a web page.';
 }
 
 interface ScheduleChoiceProps {
@@ -280,7 +282,7 @@ function ScheduleChoice({ schedule, onChooseFile, onClose }: ScheduleChoiceProps
             </DialogContent>
             <DialogActions>
                 <Button onClick={onClose}>Cancel</Button>
-                <Button onClick={onChooseFile}>Choose another PDF…</Button>
+                <Button onClick={onChooseFile}>Select another PDF…</Button>
                 <Button
                     variant='contained'
                     startIcon={<IconWand />}

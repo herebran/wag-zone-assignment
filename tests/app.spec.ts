@@ -165,7 +165,7 @@ test('generates the boards of a week from a schedule saved as a PDF, with no con
     await page.getByLabel('Schedule file (PDF)').setInputFiles(schedulePath);
 
     // Six technicians are in today. Tomorrow two are, with one more at another pharmacy and one off.
-    const dialog = page.getByRole('dialog', { name: 'Generate boards from a schedule' });
+    const dialog = page.getByRole('dialog', { name: 'Generate boards from an ESS schedule' });
     const days = dialog.getByRole('list', { name: 'Days of the schedule' });
     await expect(days.getByRole('checkbox')).toHaveCount(7);
     await expect(days.getByText('9 AM - 9 PM, 6 technicians')).toBeVisible();

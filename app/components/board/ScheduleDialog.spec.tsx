@@ -17,7 +17,7 @@ const SATURDAY = '2026-11-14';
  */
 async function chooseSchedule(user: UserEvent): Promise<HTMLElement> {
     await user.click(screen.getByRole('button', { name: 'Generate from schedule…' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Generate boards from a schedule' });
+    const dialog = await screen.findByRole('dialog', { name: 'Generate boards from an ESS schedule' });
     const file = new File(['%PDF-1.4'], 'weekly-schedule.pdf', { type: 'application/pdf' });
     await user.upload(screen.getByLabelText('Schedule file (PDF)'), file);
 
@@ -31,6 +31,21 @@ function getDay(dialog: HTMLElement, name: RegExp): HTMLElement {
 describe('ScheduleDialog', () => {
     beforeEach(() => {
         vi.mocked(readPdfText).mockReset().mockResolvedValue(layOutSchedule());
+    });
+
+    it('says which file it takes and where its settings are, before one is chosen', async () => {
+        const { user } = renderApp();
+        await user.click(screen.getByRole('button', { name: 'Generate from schedule…' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Generate boards from an ESS schedule' });
+
+        expect(dialog).toHaveTextContent('Select an Employee Self Service weekly schedule ("Summary" PDF).');
+
+        // The shifts are what the boards are worked out from, not something the boards get.
+        expect(dialog).toHaveTextContent(
+            'Its shift times are used to automatically fill in time slots, stations, and tasks.'
+        );
+        expect(within(dialog).getByText('Settings > Autogeneration configuration')).toBeInTheDocument();
+        expect(within(dialog).getByRole('button', { name: 'Select PDF…' })).toBeEnabled();
     });
 
     it('reads a schedule and says what is in it: its days, who is new, and who is found by last name', async () => {
