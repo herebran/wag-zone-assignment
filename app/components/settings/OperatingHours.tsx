@@ -67,7 +67,7 @@ export default function OperatingHours() {
                             </MenuItem>
                         ))}
                     </TextField>
-                    <Typography variant='body2' color='text.secondary'>
+                    <Typography variant='body2' color='textSecondary'>
                         {describeTimes(settings)}
                     </Typography>
                 </Stack>

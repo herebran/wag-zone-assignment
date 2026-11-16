@@ -9,7 +9,7 @@ import * as z from 'zod';
 import { createBlankBoard } from '@/lib/board';
 import { isIsoDate } from '@/lib/dates';
 import { DEFAULT_ROLE, technicianNamesSchema } from '@/lib/names';
-import type { Board, SavedBoard, Settings, Technician } from '@/lib/records';
+import type { AutogenerationSettings, Board, SavedBoard, Settings, TaskName, Technician } from '@/lib/records';
 import {
     CLOCK_FORMATS,
     DEFAULT_SETTINGS,
@@ -168,6 +168,55 @@ const rosterSchema: z.ZodType<StoredRoster> = createRecordSchema({
     return { nextTechnicianId: Math.max(roster.nextTechnicianId, highestId + 1), technicians };
 });
 
+const DEFAULT_AUTOGENERATION = DEFAULT_SETTINGS.autogeneration;
+
+/**
+ * How a task is written. Wording that is missing gets the default for the task.
+ */
+function createTaskSchema(what: TaskName) {
+    return createRecordSchema({ when: z.string().catch(DEFAULT_AUTOGENERATION.tasks[what].when) });
+}
+
+/**
+ * What a schedule's boards are worked out by. A lunch or a delivery that would end before it starts gets its default
+ * times, both of them.
+ */
+const autogenerationSchema: z.ZodType<AutogenerationSettings> = createRecordSchema({
+    hasLunch: z.boolean().catch(DEFAULT_AUTOGENERATION.hasLunch),
+    lunchStartTime: createTimeSchema(DEFAULT_AUTOGENERATION.lunchStartTime),
+    lunchEndTime: createTimeSchema(DEFAULT_AUTOGENERATION.lunchEndTime),
+    hasDelivery: z.boolean().catch(DEFAULT_AUTOGENERATION.hasDelivery),
+    deliveryStartTime: createTimeSchema(DEFAULT_AUTOGENERATION.deliveryStartTime),
+    deliveryEndTime: createTimeSchema(DEFAULT_AUTOGENERATION.deliveryEndTime),
+    tasks: createRecordSchema({
+        'Exception counts': createTaskSchema('Exception counts'),
+        'WCB/CMD': createTaskSchema('WCB/CMD'),
+        PCP: createTaskSchema('PCP'),
+        'OOS/PFL': createTaskSchema('OOS/PFL'),
+        TPR: createTaskSchema('TPR'),
+        Deletes: createTaskSchema('Deletes'),
+        MQ: createTaskSchema('MQ'),
+        MSC: createTaskSchema('MSC'),
+    }),
+}).transform((autogeneration) => {
+    const { lunchStartTime, lunchEndTime, deliveryStartTime, deliveryEndTime } = DEFAULT_AUTOGENERATION;
+    const isLunchInOrder = isBefore(autogeneration.lunchStartTime, autogeneration.lunchEndTime);
+    const isDeliveryInOrder = isBefore(autogeneration.deliveryStartTime, autogeneration.deliveryEndTime);
+
+    return {
+        ...autogeneration,
+        ...(isLunchInOrder ? {} : { lunchStartTime, lunchEndTime }),
+        ...(isDeliveryInOrder ? {} : { deliveryStartTime, deliveryEndTime }),
+    };
+});
+
+/**
+ * Whether a time of day comes before another.
+ */
+function isBefore(time: string, otherTime: string): boolean {
+    return (findTime(time)?.minutes ?? 0) < (findTime(otherTime)?.minutes ?? 0);
+}
+
 /**
  * The settings. One that is missing or not a valid choice gets its default.
  */
@@ -190,6 +239,7 @@ const settingsSchema: z.ZodType<Settings> = createRecordSchema({
         .transform((listed) => ZONES.map((zone) => zone.key).filter((key) => listed.includes(key))),
     exportStyle: createChoiceSchema(EXPORT_STYLES, DEFAULT_SETTINGS.exportStyle),
     hasShortPdfTimes: z.boolean().catch(DEFAULT_SETTINGS.hasShortPdfTimes),
+    autogeneration: autogenerationSchema,
 });
 
 export function readBoard(value: unknown): Board {

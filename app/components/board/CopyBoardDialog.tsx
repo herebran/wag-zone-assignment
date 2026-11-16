@@ -67,7 +67,7 @@ export default function CopyBoardDialog({ sourceDates, onClose }: CopyBoardDialo
                             </MenuItem>
                         ))}
                     </TextField>
-                    <Typography variant='body2' color='text.secondary'>
+                    <Typography variant='body2' color='textSecondary'>
                         Copies the time slots, zone assignments, Phlomometer, IC3 and notes onto{' '}
                         {formatBoardDate(boardDate)}.
                     </Typography>

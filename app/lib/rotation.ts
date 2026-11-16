@@ -2,20 +2,23 @@
  * The day's rotation, worked out from who is scheduled: the board's time slots, who is at which station in each, and
  * who does the day's tasks (the notes). It fills the board in the way the owner's pharmacy does by hand:
  *
- * - The day runs from the hour the pharmacy opens to the hour it closes, less the meal break.
+ * - The day runs from the hour the pharmacy opens to the hour it closes, less lunch.
  * - A time slot ends where someone comes in or leaves, and lasts one to three hours. Not every coming or going ends
  *   one: the day is cut the way that leaves the fewest technicians on a slot much shorter or longer than two hours,
- *   and whoever comes in or leaves during a slot is on it as an extra. The slot before the meal break is written up to
- *   the end of the break.
+ *   and whoever comes in or leaves during a slot is on it as an extra. The slot before lunch is written up to the end
+ *   of lunch.
  * - The stations are filled in the order of their priority, as far as the technicians go round.
  * - Everyone moves from one slot to the next, so nobody spends the day at one station.
- * - Whoever has the order stays out of the zones until it is done.
+ * - Whoever has the delivery stays out of the zones until it is put away.
+ *
+ * When lunch and the delivery are, and what is written for each task, are the pharmacy's own: its settings'
+ * autogeneration configuration.
  */
 import { differenceInCalendarDays } from 'date-fns';
 import { castDraft, produce } from 'immer';
 import { createTimeSlot, DEFAULT_TIME_SLOT_COUNT } from '@/lib/board';
 import { parseIsoDate } from '@/lib/dates';
-import type { Board, ClockFormat, TimeSlot, ZoneKey } from '@/lib/records';
+import type { AutogenerationSettings, Board, ClockFormat, TaskName, TimeSlot, ZoneKey } from '@/lib/records';
 import { findTime, findTimeAt, formatTimeRange, MINUTES_PER_HOUR } from '@/lib/times';
 import { findZoneGroup, ZONES } from '@/lib/zones';
 
@@ -40,9 +43,23 @@ export type ShiftTimes = Pick<WorkShift, 'startTime' | 'endTime'>;
  */
 export interface RotationTask {
     /** The row's name on the sheet: 'PCP'. */
-    what: string;
+    what: TaskName;
     when: string;
     technicianIds: readonly number[];
+}
+
+/**
+ * Who a task goes to: whoever has the delivery, everyone who opens, one of them, one of those in before noon, or
+ * everyone in turn.
+ */
+export type TaskRule = 'delivery' | 'openers' | 'oneOpener' | 'morning' | 'everyone';
+
+/**
+ * A task the rotation gives out, and who it goes to.
+ */
+export interface GeneratedTask {
+    what: TaskName;
+    rule: TaskRule;
 }
 
 export interface Rotation {
@@ -58,6 +75,9 @@ export interface RotationOptions {
 
     /** How the times in a task's "when" are written. */
     clockFormat: ClockFormat;
+
+    /** The pharmacy's lunch, its delivery, and its wording for the tasks. */
+    autogeneration: AutogenerationSettings;
 }
 
 /**
@@ -77,6 +97,17 @@ interface Span {
 }
 
 /**
+ * The pharmacy's own times of the day.
+ */
+interface DayTimes {
+    /** Undefined for a pharmacy that does not close for lunch. */
+    lunch: Span | undefined;
+
+    /** From when the delivery arrives to when it is put away at the latest. Undefined when no technician has it. */
+    delivery: Span | undefined;
+}
+
+/**
  * When a technician counts as in: their shift, moved to the times a slot can start or end at.
  */
 interface Attendance extends Span {
@@ -91,10 +122,10 @@ interface Team {
     technicianIds: readonly number[];
     attendances: readonly Attendance[];
 
-    /** Whoever has the order, for as long as they have it. Undefined on a day with no order. */
-    order: Attendance | undefined;
+    /** Whoever has the delivery, for as long as they have it. Undefined on a day nobody has it. */
+    delivery: Attendance | undefined;
 
-    /** When each technician is in the zones: their attendance, which starts when the order ends for whoever has it. */
+    /** When each technician is in the zones: their attendance, which starts after the delivery for whoever has it. */
     zoneTimes: readonly Attendance[];
 }
 
@@ -143,9 +174,6 @@ interface Filling {
     technicianIds: number[];
 }
 
-/** The meal break, when every Walgreens pharmacy is closed: 1:30 PM to 2 PM. */
-const MEAL: Span = { start: 13.5 * MINUTES_PER_HOUR, end: 14 * MINUTES_PER_HOUR };
-
 /** A time slot lasts one to three hours, and two where it can. */
 const SHORTEST_SLOT_MINUTES = 60;
 const LONGEST_SLOT_MINUTES = 180;
@@ -170,12 +198,11 @@ const LAST_RESORT_COST = 1_000_000;
 const EXTRA_ROW_COST = 100_000_000;
 
 /**
- * The order comes in at noon, and one of those who start then has it. They are back in the zones at 4 PM, or at 3 PM
- * on a day when someone else comes in or leaves then and a time slot starts with it.
+ * One of those who start when the delivery arrives has it. They are back in the zones when it is put away, or an hour
+ * sooner on a day when someone else comes in or leaves then and a time slot starts with it: at 4 PM, or at 3 PM, for
+ * the owner's pharmacy.
  */
-const ORDER_START = 12 * MINUTES_PER_HOUR;
-const ORDER_END_EARLIEST = 15 * MINUTES_PER_HOUR;
-const ORDER_END_LATEST = 16 * MINUTES_PER_HOUR;
+const DELIVERY_EARLY_MINUTES = 60;
 
 /** Someone who starts before noon is a morning person. */
 const NOON = 12 * MINUTES_PER_HOUR;
@@ -202,15 +229,20 @@ const SPARE_ROLE: Role = ['yellow'];
 const SAME_STATION_COST = 1000;
 const SAME_ZONE_COST = 200;
 
-/** The tasks, by their names on the sheet, and when each is done. */
-const ORDER_TASKS: readonly string[] = ['Exception counts', 'OOS/PFL'];
-const EVERY_OPENER_TASK = 'MQ';
-const ONE_OPENER_TASK = 'MSC';
-const MORNING_TASK = 'WCB/CMD';
-const ALL_DAY_TASKS: readonly string[] = ['PCP', 'TPR', 'Deletes'];
-const OPENING = 'Opening';
-const MORNING = 'Morning';
-const ALL_DAY = 'All day';
+/**
+ * The tasks, by their names on the sheet, in the order they are given out, and who each goes to. What is written under
+ * "When" for each is in the pharmacy's settings.
+ */
+export const GENERATED_TASKS: readonly GeneratedTask[] = [
+    { what: 'Exception counts', rule: 'delivery' },
+    { what: 'OOS/PFL', rule: 'delivery' },
+    { what: 'MQ', rule: 'openers' },
+    { what: 'MSC', rule: 'oneOpener' },
+    { what: 'WCB/CMD', rule: 'morning' },
+    { what: 'PCP', rule: 'everyone' },
+    { what: 'TPR', rule: 'everyone' },
+    { what: 'Deletes', rule: 'everyone' },
+];
 
 /** Days are counted from here, to tell one day's turns from the next day's. */
 const FIRST_DAY = new Date(2000, 0, 1);
@@ -250,8 +282,8 @@ export function fillBoardFromShifts(board: Board, shifts: readonly WorkShift[], 
  * there. Openers come in a little early (8:45 for 9:00), so the opening is the hour after they arrive. Null when the
  * shifts leave no hour.
  */
-export function findDayHours(shifts: readonly ShiftTimes[]): DayHours | null {
-    const day = findDay(shifts);
+export function findDayHours(shifts: readonly ShiftTimes[], autogeneration: AutogenerationSettings): DayHours | null {
+    const day = findDay(shifts, readDayTimes(autogeneration).lunch);
 
     return day ? { openTime: findTimeAt(day.start), closeTime: findTimeAt(day.end) } : null;
 }
@@ -259,33 +291,64 @@ export function findDayHours(shifts: readonly ShiftTimes[]): DayHours | null {
 /**
  * Works out the day's rotation. Null when nobody is scheduled for as long as a time slot.
  */
-export function planRotation(
-    shifts: readonly WorkShift[],
-    { boardDate, clockFormat }: RotationOptions
-): Rotation | null {
-    const day = findDay(shifts);
+export function planRotation(shifts: readonly WorkShift[], options: RotationOptions): Rotation | null {
+    const times = readDayTimes(options.autogeneration);
+    const day = findDay(shifts, times.lunch);
     if (!day) {
         return null;
     }
 
-    const openStretches = listOpenStretches(day);
-    const attendances = listAttendances(shifts, listSlotEdges(openStretches));
+    const openStretches = listOpenStretches(day, times.lunch);
+    const slotEdges = listSlotEdges(openStretches);
+    const attendances = listAttendances(shifts, slotEdges);
     if (attendances.length === 0) {
         return null;
     }
 
-    const { team, slots } = planDay(openStretches, listTurns(attendances, boardDate), attendances);
+    const delivery = findDelivery(times.delivery, slotEdges);
+    const { team, slots } = planDay(openStretches, listTurns(attendances, options.boardDate), attendances, delivery);
 
     return {
-        timeSlots: fillSlots(slots, team),
-        tasks: planTasks(team, day, clockFormat),
+        timeSlots: fillSlots(slots, team, times.lunch),
+        tasks: planTasks(team, day, options),
     };
+}
+
+/**
+ * The pharmacy's lunch and its delivery, in minutes. One that is turned off, or whose times are the wrong way round, is
+ * left out.
+ */
+function readDayTimes(autogeneration: AutogenerationSettings): DayTimes {
+    const lunch = { start: readMinutes(autogeneration.lunchStartTime), end: readMinutes(autogeneration.lunchEndTime) };
+    const delivery = {
+        start: readMinutes(autogeneration.deliveryStartTime),
+        end: readMinutes(autogeneration.deliveryEndTime),
+    };
+
+    return {
+        lunch: autogeneration.hasLunch && lunch.end > lunch.start ? lunch : undefined,
+        delivery: autogeneration.hasDelivery && delivery.end > delivery.start ? delivery : undefined,
+    };
+}
+
+/**
+ * The delivery, counted from a time a slot can start at, as the shift of whoever comes in for it is. Undefined when it
+ * arrives outside the day, when nobody starts with it, or when that leaves none of it.
+ */
+function findDelivery(delivery: Span | undefined, slotEdges: readonly number[]): Span | undefined {
+    if (!delivery || delivery.start < slotEdges[0] || delivery.start > slotEdges[slotEdges.length - 1]) {
+        return undefined;
+    }
+
+    const start = findNearest(slotEdges, delivery.start, 'later');
+
+    return delivery.end > start ? { start, end: delivery.end } : undefined;
 }
 
 /**
  * The day, from the hour the pharmacy opens to the hour it closes. Undefined when that leaves no room for a time slot.
  */
-function findDay(shifts: readonly ShiftTimes[]): Span | undefined {
+function findDay(shifts: readonly ShiftTimes[], lunch: Span | undefined): Span | undefined {
     if (shifts.length === 0) {
         return undefined;
     }
@@ -297,7 +360,7 @@ function findDay(shifts: readonly ShiftTimes[]): Span | undefined {
         end: Math.floor(lastEnd / MINUTES_PER_HOUR) * MINUTES_PER_HOUR,
     };
 
-    return listOpenStretches(day).length > 0 ? day : undefined;
+    return listOpenStretches(day, lunch).length > 0 ? day : undefined;
 }
 
 function readMinutes(time: string): number {
@@ -305,14 +368,18 @@ function readMinutes(time: string): number {
 }
 
 /**
- * The parts of the day the pharmacy is open: before the meal break and after it. A part too short for a time slot is
- * left out.
+ * The parts of the day the pharmacy is open: before lunch and after it, or the whole day when it does not close. A
+ * part too short for a time slot is left out.
  */
-function listOpenStretches(day: Span): Span[] {
-    const beforeMeal = { start: day.start, end: Math.min(day.end, MEAL.start) };
-    const afterMeal = { start: Math.max(day.start, MEAL.end), end: day.end };
+function listOpenStretches(day: Span, lunch: Span | undefined): Span[] {
+    if (!lunch) {
+        return [day];
+    }
 
-    return [beforeMeal, afterMeal].filter((stretch) => stretch.end - stretch.start >= SHORTEST_SLOT_MINUTES);
+    const beforeLunch = { start: day.start, end: Math.min(day.end, lunch.start) };
+    const afterLunch = { start: Math.max(day.start, lunch.end), end: day.end };
+
+    return [beforeLunch, afterLunch].filter((stretch) => stretch.end - stretch.start >= SHORTEST_SLOT_MINUTES);
 }
 
 /**
@@ -388,56 +455,67 @@ function isOverlapping(span: Span, other: Span): boolean {
 }
 
 /**
- * The shift of whoever has the order: the first in turn of those who start when it comes in. Undefined when nobody
+ * The shift of whoever has the delivery: the first in turn of those who start when it arrives. Undefined when nobody
  * does.
  */
-function findOrderShift(technicianIds: readonly number[], attendances: readonly Attendance[]): Attendance | undefined {
-    const orderShifts = attendances.filter((attendance) => attendance.start === ORDER_START);
-    const technicianId = technicianIds.find((id) => orderShifts.some((attendance) => attendance.technicianId === id));
+function findDeliveryShift(
+    technicianIds: readonly number[],
+    attendances: readonly Attendance[],
+    deliveryStart: number
+): Attendance | undefined {
+    const shifts = attendances.filter((attendance) => attendance.start === deliveryStart);
+    const technicianId = technicianIds.find((id) => shifts.some((attendance) => attendance.technicianId === id));
 
-    return orderShifts.find((attendance) => attendance.technicianId === technicianId);
+    return shifts.find((attendance) => attendance.technicianId === technicianId);
 }
 
 /**
- * The day's team and its time slots. The order ends at 4 PM, or at 3 PM with a slot that starts then: on a day when
- * someone else comes in or leaves at 3 PM both are tried, and the less costly day is taken.
+ * The day's team and its time slots. Whoever has the delivery is back in the zones when it is put away, or an hour
+ * sooner with a slot that starts then: on a day when someone else comes in or leaves at that hour both are tried, and
+ * the less costly day is taken.
  */
 function planDay(
     openStretches: readonly Span[],
     technicianIds: readonly number[],
-    attendances: readonly Attendance[]
+    attendances: readonly Attendance[],
+    delivery: Span | undefined
 ): DayPlan {
-    const orderShift = findOrderShift(technicianIds, attendances);
-    const createTeam = (orderEnd: number): Team => {
-        const order = orderShift && { ...orderShift, end: Math.min(orderEnd, orderShift.end) };
+    const deliveryShift = delivery && findDeliveryShift(technicianIds, attendances, delivery.start);
+    if (!delivery || !deliveryShift) {
+        const team: Team = { technicianIds, attendances, delivery: undefined, zoneTimes: attendances };
+
+        return { team, slots: planSlots(openStretches, team, undefined, delivery?.start)?.slots ?? openStretches };
+    }
+
+    const createTeam = (deliveryEnd: number): Team => {
+        const ownDelivery = { ...deliveryShift, end: Math.min(deliveryEnd, deliveryShift.end) };
         const zoneTimes = attendances
             .map((attendance) =>
-                order && attendance === orderShift ? { ...attendance, start: order.end } : attendance
+                attendance === deliveryShift ? { ...attendance, start: ownDelivery.end } : attendance
             )
             .filter((time) => time.end > time.start);
 
-        return { technicianIds, attendances, order, zoneTimes };
+        return { technicianIds, attendances, delivery: ownDelivery, zoneTimes };
     };
 
-    // Whoever has the order comes back into the zones, unless they go home first. A slot starts at 3 PM when they
-    // are back then, and only then.
-    const isBackInZones = orderShift !== undefined && orderShift.end > ORDER_END_EARLIEST;
-    const isChangeAtEarliest = attendances.some(
-        (attendance) =>
-            attendance !== orderShift &&
-            (attendance.start === ORDER_END_EARLIEST || attendance.end === ORDER_END_EARLIEST)
+    // Whoever has the delivery comes back into the zones, unless they go home first. A slot starts an hour before
+    // it is put away when they are back then, and only then. A delivery of an hour leaves no hour to be back sooner.
+    const earlyEnd = delivery.end - DELIVERY_EARLY_MINUTES;
+    const isBackInZones = earlyEnd > delivery.start && deliveryShift.end > earlyEnd;
+    const isChangeAtEarlyEnd = attendances.some(
+        (attendance) => attendance !== deliveryShift && (attendance.start === earlyEnd || attendance.end === earlyEnd)
     );
-    const lateTeam = createTeam(ORDER_END_LATEST);
+    const lateTeam = createTeam(delivery.end);
     const ways: { team: Team; cutRule: CutRule | undefined }[] = [
-        { team: lateTeam, cutRule: isBackInZones ? { time: ORDER_END_EARLIEST, isCut: false } : undefined },
+        { team: lateTeam, cutRule: isBackInZones ? { time: earlyEnd, isCut: false } : undefined },
     ];
-    if (isBackInZones && isChangeAtEarliest) {
-        ways.push({ team: createTeam(ORDER_END_EARLIEST), cutRule: { time: ORDER_END_EARLIEST, isCut: true } });
+    if (isBackInZones && isChangeAtEarlyEnd) {
+        ways.push({ team: createTeam(earlyEnd), cutRule: { time: earlyEnd, isCut: true } });
     }
 
     let best: (DayPlan & { cost: number }) | undefined;
     for (const { team, cutRule } of ways) {
-        const plan = planSlots(openStretches, team, cutRule);
+        const plan = planSlots(openStretches, team, cutRule, delivery.start);
         if (plan && (!best || plan.cost < best.cost)) {
             best = { team, slots: plan.slots, cost: plan.cost };
         }
@@ -450,14 +528,23 @@ function planDay(
 /**
  * Cuts the open stretches into time slots, the least costly way that is allowed, with no more rows than the sheet has
  * where that can be. Undefined when no way is allowed.
+ *
+ * @param deliveryStart when the delivery arrives, whether or not someone has it. Undefined with no delivery.
  */
-function planSlots(openStretches: readonly Span[], team: Team, cutRule: CutRule | undefined): SlotPlan | undefined {
-    // Where someone comes in or leaves, the order's end among them, where the pharmacy opens and closes, and noon,
-    // when the order comes in.
-    const changes = new Set([
-        ORDER_START,
-        ...[...team.attendances, ...team.zoneTimes, ...openStretches].flatMap((span) => [span.start, span.end]),
-    ]);
+function planSlots(
+    openStretches: readonly Span[],
+    team: Team,
+    cutRule: CutRule | undefined,
+    deliveryStart: number | undefined
+): SlotPlan | undefined {
+    // Where someone comes in or leaves, the delivery's end among them, where the pharmacy opens and closes, and when
+    // the delivery arrives.
+    const changes = new Set(
+        [...team.attendances, ...team.zoneTimes, ...openStretches].flatMap((span) => [span.start, span.end])
+    );
+    if (deliveryStart !== undefined) {
+        changes.add(deliveryStart);
+    }
 
     // The best plans for the stretches so far, by how many slots they make.
     let plans = new Map<number, SlotPlan>([[0, { slots: [], cost: 0 }]]);
@@ -598,7 +685,7 @@ function listPresent({ technicianIds, zoneTimes }: Team, slot: Span): Present {
  * the whole Green Zone and the other fills. The slots around them are then given out to fit, so nobody keeps a station
  * from one slot to the next where that can be helped.
  */
-function fillSlots(slots: readonly Span[], team: Team): TimeSlot[] {
+function fillSlots(slots: readonly Span[], team: Team, lunch: Span | undefined): TimeSlot[] {
     const presents = slots.map((slot) => listPresent(team, slot));
     const countPeople = (slotIndex: number) => presents[slotIndex].whole.length + presents[slotIndex].part.length;
     const fewestFirst = slots.map((_slot, slotIndex) => slotIndex).sort((a, b) => countPeople(a) - countPeople(b));
@@ -670,16 +757,16 @@ function fillSlots(slots: readonly Span[], team: Team): TimeSlot[] {
             }
         }
 
-        return { startTime: findTimeAt(slot.start), endTime: findEndTime(slot), assignments };
+        return { startTime: findTimeAt(slot.start), endTime: findEndTime(slot, lunch), assignments };
     });
 }
 
 /**
- * The time a slot is written as ending at. The slot before the meal break is written up to the end of the break (2 PM
- * for 1:30 PM), which takes less room on the sheet: everyone knows when the break is.
+ * The time a slot is written as ending at. The slot before lunch is written up to the end of lunch (2 PM for 1:30 PM),
+ * which takes less room on the sheet: everyone knows when lunch is.
  */
-function findEndTime(slot: Span): string {
-    return findTimeAt(slot.end === MEAL.start ? MEAL.end : slot.end);
+function findEndTime(slot: Span, lunch: Span | undefined): string {
+    return findTimeAt(lunch && slot.end === lunch.start ? lunch.end : slot.end);
 }
 
 function sum(numbers: readonly number[]): number {
@@ -758,15 +845,19 @@ function assignRoles(
 }
 
 /**
- * Who does the day's tasks:
+ * Who does the day's tasks, and what is written under "When" for each:
  *
- * - the order's two tasks: whoever has the order;
+ * - the delivery's two tasks: whoever has the delivery;
  * - MQ: everyone who opens;
  * - PCP, TPR and Deletes: everyone in turn, so each has people from the morning through to closing;
  * - MSC: one opener, who is not on PCP where there is another;
  * - WCB/CMD: one morning person who is not on PCP, and does not open where there is another.
  */
-function planTasks({ technicianIds, attendances, order }: Team, day: Span, clockFormat: ClockFormat): RotationTask[] {
+function planTasks(
+    { technicianIds, attendances, delivery }: Team,
+    day: Span,
+    { clockFormat, autogeneration }: RotationOptions
+): RotationTask[] {
     const findStart = (technicianId: number) => {
         const starts = attendances.filter((attendance) => attendance.technicianId === technicianId);
 
@@ -776,23 +867,25 @@ function planTasks({ technicianIds, attendances, order }: Team, day: Span, clock
     // Earliest in first. Those who start together keep the order of their turns.
     const byStart = [...technicianIds].sort((a, b) => findStart(a) - findStart(b));
     const openers = byStart.filter((technicianId) => findStart(technicianId) === day.start);
-    const orderTeam = order ? [order.technicianId] : [];
+    const deliveryTeam = delivery ? [delivery.technicianId] : [];
 
-    const allDayTeams: number[][] = ALL_DAY_TASKS.map(() => []);
-    byStart.forEach((technicianId, index) => allDayTeams[index % allDayTeams.length].push(technicianId));
-    for (const [teamIndex, team] of allDayTeams.entries()) {
+    const sharedTasks = GENERATED_TASKS.filter((task) => task.rule === 'everyone');
+    const sharedTeams: number[][] = sharedTasks.map(() => []);
+    byStart.forEach((technicianId, index) => sharedTeams[index % sharedTeams.length].push(technicianId));
+    for (const [teamIndex, team] of sharedTeams.entries()) {
         // Fewer technicians than tasks: someone takes a second one.
         if (team.length === 0 && byStart.length > 0) {
             team.push(byStart[teamIndex % byStart.length]);
         }
     }
 
-    // PCP is the first of the all-day tasks, so the earliest person in starts on it.
-    const [pcpTeam] = allDayTeams;
+    // PCP is the first of the shared tasks, so the earliest person in starts on it.
+    const [pcpTeam] = sharedTeams;
     const isOffPcp = (technicianId: number) => !pcpTeam.includes(technicianId);
+    const morningPeople = byStart.filter((id) => findStart(id) < NOON && isOffPcp(id));
 
     // A task for one person goes to whoever has the fewest tasks so far, the first listed where several do.
-    const taken = [...orderTeam, ...openers, ...allDayTeams.flat()];
+    const taken = [...deliveryTeam, ...openers, ...sharedTeams.flat()];
     const pickLeastBusy = (candidates: readonly number[]) => {
         const countTasks = (technicianId: number) => taken.filter((id) => id === technicianId).length;
         const [leastBusy] = [...candidates].sort((a, b) => countTasks(a) - countTasks(b));
@@ -801,24 +894,38 @@ function planTasks({ technicianIds, attendances, order }: Team, day: Span, clock
 
         return picked;
     };
-    const oneOpenerTeam = pickLeastBusy([...openers.filter(isOffPcp), ...openers]);
-    const morningPeople = byStart.filter((id) => findStart(id) < NOON && isOffPcp(id));
-    const morningTeam = pickLeastBusy([...morningPeople.filter((id) => !openers.includes(id)), ...morningPeople]);
 
-    const orderTime = order ? formatTimeRange(findTimeAt(order.start), findTimeAt(order.end), clockFormat, true) : '';
+    const findTeam = ({ what, rule }: GeneratedTask): readonly number[] => {
+        switch (rule) {
+            case 'delivery':
+                return deliveryTeam;
+            case 'openers':
+                return openers;
+            case 'oneOpener':
+                return pickLeastBusy([...openers.filter(isOffPcp), ...openers]);
+            case 'morning':
+                return pickLeastBusy([...morningPeople.filter((id) => !openers.includes(id)), ...morningPeople]);
+            default:
+                return sharedTeams[sharedTasks.findIndex((task) => task.what === what)];
+        }
+    };
 
-    return [
-        ...ORDER_TASKS.map((what) => createTask(what, orderTime, orderTeam)),
-        createTask(EVERY_OPENER_TASK, OPENING, openers),
-        createTask(ONE_OPENER_TASK, OPENING, oneOpenerTeam),
-        createTask(MORNING_TASK, MORNING, morningTeam),
-        ...ALL_DAY_TASKS.map((what, taskIndex) => createTask(what, ALL_DAY, allDayTeams[taskIndex])),
-    ];
+    // The delivery's tasks are due while it is put away, unless the pharmacy has its own words for them.
+    const deliveryHours = delivery
+        ? formatTimeRange(findTimeAt(delivery.start), findTimeAt(delivery.end), clockFormat, true)
+        : '';
+    const findWhen = ({ what, rule }: GeneratedTask) => {
+        const when = autogeneration.tasks[what].when.trim();
+
+        return rule === 'delivery' && when === '' ? deliveryHours : when;
+    };
+
+    return GENERATED_TASKS.map((task) => createTask(task.what, findWhen(task), findTeam(task)));
 }
 
 /**
  * A task and who does it. With no one to do it, it has no "when" either.
  */
-function createTask(what: string, when: string, technicianIds: readonly number[]): RotationTask {
+function createTask(what: TaskName, when: string, technicianIds: readonly number[]): RotationTask {
     return { what, when: technicianIds.length > 0 ? when : '', technicianIds };
 }

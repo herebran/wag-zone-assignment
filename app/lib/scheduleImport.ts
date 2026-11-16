@@ -2,7 +2,7 @@
  * What a week's schedule (lib/schedule.ts) means for the pharmacy's own data: who on the schedule is who on the
  * roster, who the roster lacks, and each day's shifts as the rotation takes them (lib/rotation.ts).
  */
-import type { Technician } from '@/lib/records';
+import type { AutogenerationSettings, Technician } from '@/lib/records';
 import { findDayHours, type DayHours, type WorkShift } from '@/lib/rotation';
 import type { ScheduleDay, ScheduledTechnician, WeeklySchedule } from '@/lib/schedule';
 
@@ -35,14 +35,14 @@ export interface RosterMatch {
     isSameName: boolean;
 }
 
-export function summarizeDay(day: ScheduleDay): DaySummary {
+export function summarizeDay(day: ScheduleDay, autogeneration: AutogenerationSettings): DaySummary {
     const shiftsHere = day.shifts.filter((shift) => !shift.isElsewhere);
     const peopleHere = new Set(shiftsHere.map((shift) => shift.technician));
     const peopleElsewhere = new Set(day.shifts.filter((shift) => shift.isElsewhere).map((shift) => shift.technician));
 
     return {
         date: day.date,
-        hours: findDayHours(shiftsHere),
+        hours: findDayHours(shiftsHere, autogeneration),
         technicianCount: peopleHere.size,
         elsewhereCount: peopleElsewhere.size,
     };

@@ -2,6 +2,7 @@
  * The settings a pharmacy starts with, and the label and hint of each choice on the Settings tab.
  */
 import type { ClockFormat, ExportStyle, NameStyle, RosterOrder, Settings, TimeStepMinutes } from '@/lib/records';
+import type { TaskRule } from '@/lib/rotation';
 
 export const DEFAULT_SETTINGS: Settings = {
     openTime: '08:00',
@@ -17,6 +18,26 @@ export const DEFAULT_SETTINGS: Settings = {
     hiddenZones: [],
     exportStyle: 'list',
     hasShortPdfTimes: true,
+
+    // The owner's pharmacy: closed from 1:30 PM to 2 PM, with a delivery at noon that takes until 4 PM.
+    autogeneration: {
+        hasLunch: true,
+        lunchStartTime: '13:30',
+        lunchEndTime: '14:00',
+        hasDelivery: true,
+        deliveryStartTime: '12:00',
+        deliveryEndTime: '16:00',
+        tasks: {
+            'Exception counts': { when: '' },
+            'WCB/CMD': { when: 'Morning' },
+            PCP: { when: 'All day' },
+            'OOS/PFL': { when: '' },
+            TPR: { when: 'All day' },
+            Deletes: { when: 'All day' },
+            MQ: { when: 'Opening' },
+            MSC: { when: 'Opening' },
+        },
+    },
 };
 
 /**
@@ -85,3 +106,14 @@ export const EXPORT_STYLES: readonly SettingChoice<ExportStyle>[] = [
         hint: "Walgreens's own printed board with this day's board written on it, in abbreviations as when it is filled in by hand. It has room for 8 time slots and one note of your own.",
     },
 ];
+
+/**
+ * Who a task goes to when a board is generated from a schedule, as the Settings tab says it under the task.
+ */
+export const TASK_RULE_HINTS: Readonly<Record<TaskRule, string>> = {
+    delivery: 'Whoever has the delivery',
+    openers: 'Everyone who opens',
+    oneOpener: 'One of those who open',
+    morning: 'One who starts before noon',
+    everyone: 'Shared between everyone',
+};

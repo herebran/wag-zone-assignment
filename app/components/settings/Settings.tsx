@@ -1,10 +1,11 @@
 /**
  * The Settings tab: how the pharmacy uses the board. A setting applies to every day's board. It changes how boards are
- * shown, printed and exported, and never removes anything from a board.
+ * shown, printed, exported and generated from a schedule, and never removes anything from a board.
  */
 import { FormControlLabel, Stack, Switch, Typography } from '@mui/material';
 import ChoiceGroup from '@/components/elements/ChoiceGroup';
 import SectionCard from '@/components/elements/SectionCard';
+import Autogeneration from '@/components/settings/Autogeneration';
 import BoardSections from '@/components/settings/BoardSections';
 import OperatingHours from '@/components/settings/OperatingHours';
 import usePharmacy from '@/hooks/usePharmacy';
@@ -67,6 +68,12 @@ export default function Settings() {
                         </Typography>
                     }
                 />
+            </SectionCard>
+            <SectionCard
+                title='Autogeneration configuration'
+                description='What "Generate from schedule…" goes by to fill a board in. A change counts for the boards generated after it: a board already generated stays as it is.'
+            >
+                <Autogeneration />
             </SectionCard>
         </Stack>
     );

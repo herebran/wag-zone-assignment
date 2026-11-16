@@ -16,7 +16,7 @@ describe('backup', () => {
         const restored = readBackup(JSON.stringify(backup));
 
         expect(restored).toEqual(backup);
-        expect(restored).toMatchObject({ app: 'zone-assignment', version: 2, exportedAt: '2026-11-12T21:00:00.000Z' });
+        expect(restored).toMatchObject({ app: 'zone-assignment', version: 3, exportedAt: '2026-11-12T21:00:00.000Z' });
         expect(restored.technicians).toEqual(SAMPLE_TECHNICIANS);
         expect(restored.boards[SAMPLE_BOARD_DATE].board).toEqual(createSampleBoard());
     });

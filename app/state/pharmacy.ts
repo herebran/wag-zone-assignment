@@ -122,9 +122,10 @@ export interface Pharmacy {
     copyBoardFrom: (sourceDate: string) => boolean;
 
     /**
-     * Fills boards in from a week's schedule: each day's time slots, stations and tasks (lib/rotation.ts). The
-     * technicians the roster lacks are added to it, each with an abbreviation made from their name. Undo takes back the
-     * change to the open board. Another day's board is saved as it is filled in, over the one that day had.
+     * Fills boards in from a week's schedule: each day's time slots, stations and tasks (lib/rotation.ts), worked out
+     * by the settings' autogeneration configuration. The technicians the roster lacks are added to it, each with an
+     * abbreviation made from their name. Undo takes back the change to the open board. Another day's board is saved as
+     * it is filled in, over the one that day had.
      *
      * @param boardDates the days of the schedule to fill in
      */
@@ -437,8 +438,12 @@ export function createPharmacy({
             for (const day of schedule.days.filter(({ date }) => boardDates.includes(date))) {
                 const shifts = listWorkShifts(day, technicianIds);
                 const fillBoard = (board: Board) => {
-                    const options = { boardDate: day.date, clockFormat: settings.clockFormat };
-                    const filled = fillBoardFromShifts(board, shifts, options);
+                    const { clockFormat, autogeneration } = settings;
+                    const filled = fillBoardFromShifts(board, shifts, {
+                        boardDate: day.date,
+                        clockFormat,
+                        autogeneration,
+                    });
                     for (const zone of ZONES) {
                         if (filled.timeSlots.some((slot) => slot.assignments[zone.key].length > 0)) {
                             usedZones.add(zone.key);

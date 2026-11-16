@@ -266,6 +266,42 @@ describe('pharmacy', () => {
         expect(pharmacy.getState().technicians.find((technician) => technician.id === sara.id)).toEqual(sara);
     });
 
+    it("works a schedule's boards out by the settings' autogeneration configuration", () => {
+        const { pharmacy } = createTestPharmacy();
+        const findNote = (what: string) => pharmacy.getState().board.notes.find((note) => note.what === what);
+        const listSlotTimes = () =>
+            pharmacy
+                .getState()
+                .board.timeSlots.filter((slot) => slot.startTime !== '')
+                .map((slot) => `${slot.startTime}-${slot.endTime}`);
+
+        pharmacy.importSchedule(SCHEDULE, [TODAY, SATURDAY]);
+        const usual = pharmacy.getState().board;
+        expect(findNote('MQ')?.when).toBe('Opening');
+        expect(findNote('OOS/PFL')).toMatchObject({ when: '12 PM - 4 PM', technicianIds: [5] });
+
+        const defaults = DEFAULT_SETTINGS.autogeneration;
+        pharmacy.updateSettings({
+            autogeneration: {
+                ...defaults,
+                hasLunch: false,
+                hasDelivery: false,
+                tasks: { ...defaults.tasks, MQ: { when: 'By 10 AM' } },
+            },
+        });
+
+        // A board that is already generated stays as it is until it is generated again.
+        expect(pharmacy.getState().board).toBe(usual);
+
+        pharmacy.importSchedule(SCHEDULE, [TODAY, SATURDAY]);
+        expect(findNote('MQ')?.when).toBe('By 10 AM');
+        expect(findNote('OOS/PFL')).toMatchObject({ when: '', technicianIds: [] });
+
+        // The Saturday no longer has a slot that ends with lunch.
+        pharmacy.openBoard(SATURDAY);
+        expect(listSlotTimes()).toEqual(['09:00-11:00', '11:00-13:00', '13:00-15:00', '15:00-18:00']);
+    });
+
     it('fills a board in again without adding anyone twice, and undoes the open board only', () => {
         const { pharmacy } = createTestPharmacy();
         pharmacy.importSchedule(SCHEDULE, [TODAY, SATURDAY]);

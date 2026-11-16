@@ -110,6 +110,100 @@ describe('Settings', () => {
         expect(pharmacy.getState().board.notes).toHaveLength(11);
     });
 
+    it("takes the pharmacy's lunch and its delivery for the boards a schedule generates", async () => {
+        const { pharmacy, user } = await openSettings();
+        const findValue = (name: string) => screen.getByRole('combobox', { name }).textContent;
+        const choose = async (name: string, time: string) => {
+            await user.click(screen.getByRole('combobox', { name }));
+            await user.click(await screen.findByRole('option', { name: time }));
+        };
+
+        expect(['Lunch starts', 'Lunch ends', 'Delivery arrives', 'Put away by'].map(findValue)).toEqual([
+            '1:30 PM',
+            '2:00 PM',
+            '12:00 PM',
+            '4:00 PM',
+        ]);
+
+        // A new start keeps lunch as long as it was, and the end is picked from the times after it.
+        await choose('Lunch starts', '12:00 PM');
+        expect(findValue('Lunch ends')).toBe('12:30 PM');
+        await user.click(screen.getByRole('combobox', { name: 'Lunch ends' }));
+        const lunchEnds = (await screen.findAllByRole('option')).map((option) => option.textContent);
+        expect(lunchEnds.slice(0, 2)).toEqual(['12:15 PM', '12:30 PM']);
+        expect(lunchEnds.at(-1)).toBe('12:00 AM (midnight)');
+        await user.click(screen.getByRole('option', { name: '1:00 PM' }));
+
+        // The delivery is counted in whole hours.
+        await user.click(screen.getByRole('combobox', { name: 'Delivery arrives' }));
+        expect(await screen.findAllByRole('option')).toHaveLength(24);
+        await user.click(screen.getByRole('option', { name: '10:00 AM' }));
+        expect(findValue('Put away by')).toBe('2:00 PM');
+        await choose('Put away by', '1:00 PM');
+
+        expect(pharmacy.getState().settings.autogeneration).toMatchObject({
+            hasLunch: true,
+            lunchStartTime: '12:00',
+            lunchEndTime: '13:00',
+            hasDelivery: true,
+            deliveryStartTime: '10:00',
+            deliveryEndTime: '13:00',
+        });
+
+        // A pharmacy with no lunch and no delivery to put away turns them off, and their times grey out.
+        await user.click(screen.getByRole('switch', { name: /^Lunch/ }));
+        await user.click(screen.getByRole('switch', { name: /^Delivery/ }));
+        expect(pharmacy.getState().settings.autogeneration).toMatchObject({ hasLunch: false, hasDelivery: false });
+        expect(screen.getByRole('combobox', { name: 'Lunch starts' })).toHaveAttribute('aria-disabled', 'true');
+        expect(screen.getByRole('combobox', { name: 'Put away by' })).toHaveAttribute('aria-disabled', 'true');
+        expect(screen.getByRole('textbox', { name: 'OOS/PFL' })).toBeDisabled();
+        expect(screen.getByRole('textbox', { name: 'MQ' })).toBeEnabled();
+    });
+
+    it('takes the wording of each task a schedule gives out, and restores the defaults when asked', async () => {
+        const { pharmacy, user } = await openSettings();
+        const tasks = screen.getByRole('group', { name: 'Other notes and priorities: When/Due' });
+        const fields = within(tasks).getAllByRole<HTMLInputElement>('textbox');
+        const restore = screen.getByRole('button', { name: 'Restore the defaults' });
+
+        // In the order of the sheet, each with who it goes to.
+        expect(fields.map((field) => `${field.labels?.[0].textContent}: ${field.value}`)).toEqual([
+            'Exception counts: ',
+            'WCB/CMD: Morning',
+            'PCP: All day',
+            'OOS/PFL: ',
+            'TPR: All day',
+            'Deletes: All day',
+            'MQ: Opening',
+            'MSC: Opening',
+        ]);
+        expect(within(tasks).getByRole('textbox', { name: 'MQ' })).toHaveAccessibleDescription('Everyone who opens');
+
+        // Left empty, the delivery's tasks get its hours, which the field shows.
+        expect(within(tasks).getByRole('textbox', { name: 'Exception counts' })).toHaveAttribute(
+            'placeholder',
+            '12 PM - 4 PM'
+        );
+        expect(restore).toBeDisabled();
+
+        await user.clear(within(tasks).getByRole('textbox', { name: 'MQ' }));
+        await user.type(within(tasks).getByRole('textbox', { name: 'MQ' }), 'By 10 AM');
+        await user.clear(within(tasks).getByRole('textbox', { name: 'PCP' }));
+        await user.type(within(tasks).getByRole('textbox', { name: 'OOS/PFL' }), 'After lunch');
+        expect(pharmacy.getState().settings.autogeneration.tasks).toEqual({
+            ...DEFAULT_SETTINGS.autogeneration.tasks,
+            MQ: { when: 'By 10 AM' },
+            PCP: { when: '' },
+            'OOS/PFL': { when: 'After lunch' },
+        });
+
+        await user.click(restore);
+        expect(await screen.findByText('Defaults restored')).toBeInTheDocument();
+        expect(pharmacy.getState().settings.autogeneration).toEqual(DEFAULT_SETTINGS.autogeneration);
+        expect(within(tasks).getByRole('textbox', { name: 'MQ' })).toHaveValue('Opening');
+        expect(restore).toBeDisabled();
+    });
+
     it("writes the original board's times short until told to write them whole", async () => {
         const { pharmacy, user } = await openSettings();
         const shortTimes = screen.getByRole('switch', { name: /^Short times/ });

@@ -112,6 +112,42 @@ describe('stored', () => {
         expect(readSettings({ exportStyle: 'grid' })).toEqual(DEFAULT_SETTINGS);
     });
 
+    it('reads the autogeneration configuration back, and the defaults for what is missing or makes no sense', () => {
+        const defaults = DEFAULT_SETTINGS.autogeneration;
+        const autogeneration = {
+            hasLunch: false,
+            lunchStartTime: '12:00',
+            lunchEndTime: '13:00',
+            hasDelivery: false,
+            deliveryStartTime: '10:00',
+            deliveryEndTime: '13:00',
+            tasks: { ...defaults.tasks, MQ: { when: 'By 10 AM' }, PCP: { when: '' } },
+        };
+        expect(readSettings(passThroughJson({ ...DEFAULT_SETTINGS, autogeneration })).autogeneration).toEqual(
+            autogeneration
+        );
+
+        // Settings saved before there was one.
+        expect(readSettings({ hasNotes: false }).autogeneration).toEqual(defaults);
+
+        // A time that is none, a lunch that ends before it starts, and tasks with no wording or none that is text.
+        const read = readSettings({
+            autogeneration: {
+                hasLunch: 'yes',
+                lunchStartTime: '14:00',
+                lunchEndTime: '13:30',
+                deliveryStartTime: 'noon',
+                deliveryEndTime: '18:00',
+                tasks: { MQ: { when: 7 }, PCP: 'All day', TPR: { when: 'Tuesday' } },
+            },
+        });
+        expect(read.autogeneration).toEqual({
+            ...defaults,
+            deliveryEndTime: '18:00',
+            tasks: { ...defaults.tasks, TPR: { when: 'Tuesday' } },
+        });
+    });
+
     it('takes the default for a setting that is not one of its choices', () => {
         const settings = readSettings({
             openTime: '7 AM',

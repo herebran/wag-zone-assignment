@@ -92,7 +92,8 @@ export default function ScheduleDialog({ onClose }: ScheduleDialogProps) {
                             <DialogContentText>
                                 Choose the weekly schedule from Employee Self Service (its "Summary"), saved as a PDF.
                                 Each day's board is filled in from the technicians' shifts: the time slots, who is at
-                                each station, and who has each task.
+                                each station, and who has each task. Lunch, the delivery and what is written for each
+                                task are set on the Settings tab, under "Autogeneration configuration".
                             </DialogContentText>
                             {reading.status === 'failed' && <Alert severity='error'>{reading.message}</Alert>}
                         </Stack>
@@ -157,8 +158,9 @@ function ScheduleChoice({ schedule, onChooseFile, onClose }: ScheduleChoiceProps
     const savedBoardDates = usePharmacyState((state) => state.savedBoardDates);
     const boardDate = usePharmacyState((state) => state.boardDate);
     const clockFormat = usePharmacyState((state) => state.settings.clockFormat);
+    const autogeneration = usePharmacyState((state) => state.settings.autogeneration);
     const listId = useId();
-    const days = schedule.days.map(summarizeDay);
+    const days = schedule.days.map((day) => summarizeDay(day, autogeneration));
 
     // Start with the days that have no board yet, so nothing is replaced unless it is asked for.
     const [chosenDates, setChosenDates] = useState(() =>

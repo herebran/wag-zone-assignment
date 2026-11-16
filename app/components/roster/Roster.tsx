@@ -57,7 +57,7 @@ export default function Roster() {
         <SectionCard title='Pharmacy roster' description={describeCount(technicians.length)}>
             <AddTechnicianForm />
             {technicians.length === 0 ? (
-                <Typography color='text.secondary' sx={{ py: 3.5, textAlign: 'center' }}>
+                <Typography color='textSecondary' sx={{ py: 3.5, textAlign: 'center' }}>
                     No technicians yet. Add your team above, and they can be assigned in every cell of the board.
                 </Typography>
             ) : (

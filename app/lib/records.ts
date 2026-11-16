@@ -107,6 +107,44 @@ export type TimeStepMinutes = 15 | 30 | 60;
 export type ExportStyle = 'list' | 'pdf';
 
 /**
+ * The rows of "Other notes and priorities" that a schedule gives out, by their names on the sheet.
+ */
+export type TaskName = 'Exception counts' | 'WCB/CMD' | 'PCP' | 'OOS/PFL' | 'TPR' | 'Deletes' | 'MQ' | 'MSC';
+
+/**
+ * How one task is written on a board filled in from a schedule.
+ */
+export interface TaskSettings {
+    /**
+     * What goes under "When". With '', nothing does, but for the delivery's tasks, which get the hours of the
+     * delivery.
+     */
+    when: string;
+}
+
+/**
+ * What "Generate from schedule" goes by to work out a day (lib/rotation.ts): the pharmacy's lunch, its delivery, and
+ * its wording for the tasks. The Settings tab calls it the autogeneration configuration. Times are 'HH:MM' on the
+ * 24-hour clock.
+ */
+export interface AutogenerationSettings {
+    /** Whether the pharmacy closes for lunch. No time slot runs through lunch. */
+    hasLunch: boolean;
+    lunchStartTime: string;
+    lunchEndTime: string;
+
+    /** Whether a technician puts the delivery away, with no station meanwhile. */
+    hasDelivery: boolean;
+
+    /** When the delivery arrives. */
+    deliveryStartTime: string;
+
+    /** When it is put away, at the latest. */
+    deliveryEndTime: string;
+    tasks: Readonly<Record<TaskName, TaskSettings>>;
+}
+
+/**
  * How the pharmacy uses the board. The settings apply to every day's board.
  */
 export interface Settings {
@@ -135,4 +173,7 @@ export interface Settings {
      * because "17" does not read as a time.
      */
     hasShortPdfTimes: boolean;
+
+    /** Read when boards are generated from a schedule. A board already generated is not changed by it. */
+    autogeneration: AutogenerationSettings;
 }

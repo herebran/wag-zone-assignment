@@ -56,7 +56,7 @@ describe('BackupMenu', () => {
         expect(await screen.findByText('Backup saved as zone-assignment-backup-2026-11-12.json')).toBeInTheDocument();
         expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe('zone-assignment-backup-2026-11-12.json');
         const backup = JSON.parse(await savedFile.text()) as Backup;
-        expect(backup).toMatchObject({ app: 'zone-assignment', version: 2, nextTechnicianId: 4 });
+        expect(backup).toMatchObject({ app: 'zone-assignment', version: 3, nextTechnicianId: 4 });
         expect(backup.technicians.map((technician) => technician.firstName)).toEqual(['Jane', 'Sam', 'Maria']);
         expect(backup.boards[TODAY].board).toEqual(createSampleBoard());
     });

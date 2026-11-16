@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { Technician } from '@/lib/records';
 import { readWeeklySchedule, type ScheduledTechnician } from '@/lib/schedule';
 import { listScheduledOn, listWorkShifts, matchRoster, summarizeDay } from '@/lib/scheduleImport';
+import { DEFAULT_SETTINGS } from '@/lib/settings';
 import { SAMPLE_TECHNICIANS } from '@/testing/sampleBoard';
 import { layOutSchedule } from '@/testing/sampleSchedule';
 
 const SCHEDULE = readWeeklySchedule(layOutSchedule(), new Date(2026, 10, 12));
 const [thursday, friday, , , , tuesday] = SCHEDULE.days;
+const AUTOGENERATION = DEFAULT_SETTINGS.autogeneration;
 
 function createScheduled(firstName: string, lastName: string): ScheduledTechnician {
     return { firstName, lastName, hasMatchingHours: true };
@@ -24,14 +26,18 @@ function listMatches(scheduled: readonly ScheduledTechnician[], technicians: rea
 
 describe('scheduleImport', () => {
     it("sums a day up: the pharmacy's hours, who is in, and who is at another pharmacy", () => {
-        expect(summarizeDay(thursday)).toEqual({
+        expect(summarizeDay(thursday, AUTOGENERATION)).toEqual({
             date: '2026-11-12',
             hours: { openTime: '09:00', closeTime: '21:00' },
             technicianCount: 6,
             elsewhereCount: 0,
         });
-        expect(summarizeDay(friday)).toMatchObject({ technicianCount: 4, elsewhereCount: 1 });
-        expect(summarizeDay(tuesday)).toEqual({
+        expect(summarizeDay(friday, AUTOGENERATION)).toMatchObject({ technicianCount: 4, elsewhereCount: 1 });
+
+        // The hours are the day's whatever the pharmacy's lunch is.
+        const noLunch = { ...AUTOGENERATION, hasLunch: false };
+        expect(summarizeDay(thursday, noLunch).hours).toEqual({ openTime: '09:00', closeTime: '21:00' });
+        expect(summarizeDay(tuesday, AUTOGENERATION)).toEqual({
             date: '2026-11-17',
             hours: null,
             technicianCount: 0,

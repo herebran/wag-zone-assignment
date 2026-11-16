@@ -44,7 +44,7 @@ export default function ChoiceGroup<Value extends string | number>({
                 ))}
             </ToggleButtonGroup>
             {chosen && (
-                <Typography variant='body2' color='text.secondary'>
+                <Typography variant='body2' color='textSecondary'>
                     {chosen.hint}
                 </Typography>
             )}
