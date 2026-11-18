@@ -9,17 +9,17 @@
  *   of lunch.
  * - The stations are filled in the order of their priority, as far as the technicians go round.
  * - Everyone moves from one slot to the next, so nobody spends the day at one station.
- * - Whoever has the delivery stays out of the zones until it is put away.
+ * - Whoever has the delivery stays out of the zones until it is due.
  *
- * When lunch and the delivery are, and what is written for each task, are the pharmacy's own: its settings'
- * autogeneration configuration.
+ * When lunch is, which shift has the delivery and when it is due, and what is written for each task, are the pharmacy's
+ * own: its settings' autogeneration configuration.
  */
 import { differenceInCalendarDays } from 'date-fns';
 import { castDraft, produce } from 'immer';
 import { createTimeSlot, DEFAULT_TIME_SLOT_COUNT } from '@/lib/board';
 import { parseIsoDate } from '@/lib/dates';
 import type { AutogenerationSettings, Board, ClockFormat, TaskName, TimeSlot, ZoneKey } from '@/lib/records';
-import { findTime, findTimeAt, formatTimeRange, MINUTES_PER_HOUR } from '@/lib/times';
+import { findTime, findTimeAt, formatShortTime, MINUTES_PER_DAY, MINUTES_PER_HOUR } from '@/lib/times';
 import { findZoneGroup, ZONES } from '@/lib/zones';
 
 /**
@@ -55,11 +55,18 @@ export interface RotationTask {
 export type TaskRule = 'delivery' | 'openers' | 'oneOpener' | 'morning' | 'everyone';
 
 /**
- * A task the rotation gives out, and who it goes to.
+ * When a task is due, which is what it gets under "When" until the pharmacy words it its own way: when the delivery
+ * is, an hour before the pharmacy closes, or at no time.
+ */
+export type TaskDue = 'delivery' | 'closing' | 'none';
+
+/**
+ * A task the rotation gives out, who it goes to, and when it is due.
  */
 export interface GeneratedTask {
     what: TaskName;
     rule: TaskRule;
+    due: TaskDue;
 }
 
 export interface Rotation {
@@ -78,6 +85,9 @@ export interface RotationOptions {
 
     /** The pharmacy's lunch, its delivery, and its wording for the tasks. */
     autogeneration: AutogenerationSettings;
+
+    /** When the pharmacy closes by its settings, in minutes since the midnight that starts the day. */
+    closingMinutes: number;
 }
 
 /**
@@ -103,7 +113,7 @@ interface DayTimes {
     /** Undefined for a pharmacy that does not close for lunch. */
     lunch: Span | undefined;
 
-    /** From when the delivery arrives to when it is put away at the latest. Undefined when no technician has it. */
+    /** From when the shift in charge of the delivery starts to when it is due. Undefined when no technician has it. */
     delivery: Span | undefined;
 }
 
@@ -198,7 +208,7 @@ const LAST_RESORT_COST = 1_000_000;
 const EXTRA_ROW_COST = 100_000_000;
 
 /**
- * One of those who start when the delivery arrives has it. They are back in the zones when it is put away, or an hour
+ * One of those on the shift in charge of the delivery has it. They are back in the zones when it is due, or an hour
  * sooner on a day when someone else comes in or leaves then and a time slot starts with it: at 4 PM, or at 3 PM, for
  * the owner's pharmacy.
  */
@@ -206,6 +216,9 @@ const DELIVERY_EARLY_MINUTES = 60;
 
 /** Someone who starts before noon is a morning person. */
 const NOON = 12 * MINUTES_PER_HOUR;
+
+/** A task for the whole day is due an hour before the pharmacy closes. */
+const CLOSING_DUE_MINUTES = 60;
 
 /** With one technician, they have the whole Green Zone. With two, the other fills. */
 const SMALL_TEAM_ROLES: readonly Role[] = [['outWindow', 'driveThru'], ['fill1']];
@@ -230,18 +243,18 @@ const SAME_STATION_COST = 1000;
 const SAME_ZONE_COST = 200;
 
 /**
- * The tasks, by their names on the sheet, in the order they are given out, and who each goes to. What is written under
- * "When" for each is in the pharmacy's settings.
+ * The tasks, by their names on the sheet, in the order they are given out, who each goes to and when it is due. The
+ * pharmacy's settings can word the "When" of each their own way.
  */
 export const GENERATED_TASKS: readonly GeneratedTask[] = [
-    { what: 'Exception counts', rule: 'delivery' },
-    { what: 'OOS/PFL', rule: 'delivery' },
-    { what: 'MQ', rule: 'openers' },
-    { what: 'MSC', rule: 'oneOpener' },
-    { what: 'WCB/CMD', rule: 'morning' },
-    { what: 'PCP', rule: 'everyone' },
-    { what: 'TPR', rule: 'everyone' },
-    { what: 'Deletes', rule: 'everyone' },
+    { what: 'Exception counts', rule: 'delivery', due: 'delivery' },
+    { what: 'OOS/PFL', rule: 'delivery', due: 'delivery' },
+    { what: 'MQ', rule: 'openers', due: 'none' },
+    { what: 'MSC', rule: 'oneOpener', due: 'none' },
+    { what: 'WCB/CMD', rule: 'morning', due: 'none' },
+    { what: 'PCP', rule: 'everyone', due: 'closing' },
+    { what: 'TPR', rule: 'everyone', due: 'closing' },
+    { what: 'Deletes', rule: 'everyone', due: 'closing' },
 ];
 
 /** Days are counted from here, to tell one day's turns from the next day's. */
@@ -275,6 +288,17 @@ export function fillBoardFromShifts(board: Board, shifts: readonly WorkShift[], 
 
     // A board that already says all this is returned as it was, like any change that changes nothing.
     return JSON.stringify(filled) === JSON.stringify(board) ? board : filled;
+}
+
+/**
+ * The time a task for the whole day is due, as it is written under "When": an hour before the pharmacy closes.
+ *
+ * @param closingMinutes since the midnight that starts the day, and more than a day's for a closing after midnight
+ */
+export function formatClosingDueTime(closingMinutes: number, clockFormat: ClockFormat): string {
+    const dueMinutes = (closingMinutes - CLOSING_DUE_MINUTES + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+
+    return formatShortTime(findTimeAt(dueMinutes), clockFormat);
 }
 
 /**
@@ -332,8 +356,8 @@ function readDayTimes(autogeneration: AutogenerationSettings): DayTimes {
 }
 
 /**
- * The delivery, counted from a time a slot can start at, as the shift of whoever comes in for it is. Undefined when it
- * arrives outside the day, when nobody starts with it, or when that leaves none of it.
+ * The delivery, counted from a time a slot can start at, as the shift in charge of it is. Undefined when that shift
+ * starts outside the day, or when that leaves none of it.
  */
 function findDelivery(delivery: Span | undefined, slotEdges: readonly number[]): Span | undefined {
     if (!delivery || delivery.start < slotEdges[0] || delivery.start > slotEdges[slotEdges.length - 1]) {
@@ -455,7 +479,7 @@ function isOverlapping(span: Span, other: Span): boolean {
 }
 
 /**
- * The shift of whoever has the delivery: the first in turn of those who start when it arrives. Undefined when nobody
+ * The shift of whoever has the delivery: the first in turn of those who start when it does. Undefined when nobody
  * does.
  */
 function findDeliveryShift(
@@ -470,9 +494,9 @@ function findDeliveryShift(
 }
 
 /**
- * The day's team and its time slots. Whoever has the delivery is back in the zones when it is put away, or an hour
- * sooner with a slot that starts then: on a day when someone else comes in or leaves at that hour both are tried, and
- * the less costly day is taken.
+ * The day's team and its time slots. Whoever has the delivery is back in the zones when it is due, or an hour sooner
+ * with a slot that starts then: on a day when someone else comes in or leaves at that hour both are tried, and the less
+ * costly day is taken.
  */
 function planDay(
     openStretches: readonly Span[],
@@ -499,7 +523,7 @@ function planDay(
     };
 
     // Whoever has the delivery comes back into the zones, unless they go home first. A slot starts an hour before
-    // it is put away when they are back then, and only then. A delivery of an hour leaves no hour to be back sooner.
+    // it is due when they are back then, and only then. A delivery of an hour leaves no hour to be back sooner.
     const earlyEnd = delivery.end - DELIVERY_EARLY_MINUTES;
     const isBackInZones = earlyEnd > delivery.start && deliveryShift.end > earlyEnd;
     const isChangeAtEarlyEnd = attendances.some(
@@ -529,7 +553,7 @@ function planDay(
  * Cuts the open stretches into time slots, the least costly way that is allowed, with no more rows than the sheet has
  * where that can be. Undefined when no way is allowed.
  *
- * @param deliveryStart when the delivery arrives, whether or not someone has it. Undefined with no delivery.
+ * @param deliveryStart when the delivery starts, whether or not someone has it. Undefined with no delivery.
  */
 function planSlots(
     openStretches: readonly Span[],
@@ -538,7 +562,7 @@ function planSlots(
     deliveryStart: number | undefined
 ): SlotPlan | undefined {
     // Where someone comes in or leaves, the delivery's end among them, where the pharmacy opens and closes, and when
-    // the delivery arrives.
+    // the delivery starts.
     const changes = new Set(
         [...team.attendances, ...team.zoneTimes, ...openStretches].flatMap((span) => [span.start, span.end])
     );
@@ -852,11 +876,13 @@ function assignRoles(
  * - PCP, TPR and Deletes: everyone in turn, so each has people from the morning through to closing;
  * - MSC: one opener, who is not on PCP where there is another;
  * - WCB/CMD: one morning person who is not on PCP, and does not open where there is another.
+ *
+ * Under "When" each gets the time it is due, or the pharmacy's own words where it has some.
  */
 function planTasks(
     { technicianIds, attendances, delivery }: Team,
     day: Span,
-    { clockFormat, autogeneration }: RotationOptions
+    { clockFormat, autogeneration, closingMinutes }: RotationOptions
 ): RotationTask[] {
     const findStart = (technicianId: number) => {
         const starts = attendances.filter((attendance) => attendance.technicianId === technicianId);
@@ -910,14 +936,17 @@ function planTasks(
         }
     };
 
-    // The delivery's tasks are due while it is put away, unless the pharmacy has its own words for them.
-    const deliveryHours = delivery
-        ? formatTimeRange(findTimeAt(delivery.start), findTimeAt(delivery.end), clockFormat, true)
-        : '';
-    const findWhen = ({ what, rule }: GeneratedTask) => {
-        const when = autogeneration.tasks[what].when.trim();
+    // When each kind of task is due on this day. The delivery's are due when whoever has it is done with it, and the
+    // day's an hour before the pharmacy closes, or before the last technician leaves where that is sooner.
+    const dueTimes: Readonly<Record<TaskDue, string>> = {
+        delivery: delivery ? formatShortTime(findTimeAt(delivery.end), clockFormat) : '',
+        closing: formatClosingDueTime(Math.min(day.end, closingMinutes), clockFormat),
+        none: '',
+    };
+    const findWhen = ({ what, due }: GeneratedTask) => {
+        const { isAutomatic, when } = autogeneration.tasks[what];
 
-        return rule === 'delivery' && when === '' ? deliveryHours : when;
+        return isAutomatic ? dueTimes[due] : when.trim();
     };
 
     return GENERATED_TASKS.map((task) => createTask(task.what, findWhen(task), findTeam(task)));

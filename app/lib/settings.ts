@@ -19,7 +19,6 @@ export const DEFAULT_SETTINGS: Settings = {
     exportStyle: 'list',
     hasShortPdfTimes: true,
 
-    // The owner's pharmacy: closed from 1:30 PM to 2 PM, with a delivery at noon that takes until 4 PM.
     autogeneration: {
         hasLunch: true,
         lunchStartTime: '13:30',
@@ -28,14 +27,14 @@ export const DEFAULT_SETTINGS: Settings = {
         deliveryStartTime: '12:00',
         deliveryEndTime: '16:00',
         tasks: {
-            'Exception counts': { when: '' },
-            'WCB/CMD': { when: 'Morning' },
-            PCP: { when: 'All day' },
-            'OOS/PFL': { when: '' },
-            TPR: { when: 'All day' },
-            Deletes: { when: 'All day' },
-            MQ: { when: 'Opening' },
-            MSC: { when: 'Opening' },
+            'Exception counts': { isAutomatic: true, when: '' },
+            'WCB/CMD': { isAutomatic: false, when: 'Morning' },
+            PCP: { isAutomatic: true, when: '' },
+            'OOS/PFL': { isAutomatic: true, when: '' },
+            TPR: { isAutomatic: true, when: '' },
+            Deletes: { isAutomatic: true, when: '' },
+            MQ: { isAutomatic: false, when: 'Opening' },
+            MSC: { isAutomatic: false, when: 'Opening' },
         },
     },
 };
@@ -111,9 +110,9 @@ export const EXPORT_STYLES: readonly SettingChoice<ExportStyle>[] = [
  * Who a task goes to when a board is generated from a schedule, as the Settings tab says it under the task.
  */
 export const TASK_RULE_HINTS: Readonly<Record<TaskRule, string>> = {
-    delivery: 'Whoever has the delivery',
-    openers: 'Everyone who opens',
-    oneOpener: 'One of those who open',
-    morning: 'One who starts before noon',
-    everyone: 'Shared between everyone',
+    delivery: 'Assigned to the delivery technician',
+    openers: 'Assigned to all openers',
+    oneOpener: 'Assigned to one opener',
+    morning: 'Assigned to one morning technician',
+    everyone: 'Shared by all technicians',
 };

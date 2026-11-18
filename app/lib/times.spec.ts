@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     listOfferedTimes,
     ALL_TIMES,
+    findClosingMinutes,
     findHourAfter,
     findTimeAt,
     formatShortTime,
@@ -63,6 +64,15 @@ describe('times', () => {
         expect(formatShortTime('17:15', '12-hour')).toBe('5:15 PM');
         expect(formatShortTime('17:00', '24-hour')).toBe('17:00');
         expect(formatShortTime('', '12-hour')).toBe('');
+    });
+
+    it('finds when the pharmacy closes, the day after where it closes past midnight', () => {
+        expect(findClosingMinutes(DAY)).toBe(22 * 60);
+        expect(findClosingMinutes({ ...DAY, closeTime: '24:00' })).toBe(24 * 60);
+        expect(findClosingMinutes({ ...DAY, closeTime: '01:00' })).toBe(25 * 60);
+        expect(findClosingMinutes({ ...DAY, closeTime: '08:00' })).toBe(32 * 60);
+        expect(findClosingMinutes({ ...DAY, isOpenAllDay: true })).toBe(24 * 60);
+        expect(findClosingMinutes({ ...DAY, closeTime: 'late' })).toBe(24 * 60);
     });
 
     it("writes a slot's two times short where asked to, each on its own account", () => {

@@ -278,15 +278,17 @@ describe('pharmacy', () => {
         pharmacy.importSchedule(SCHEDULE, [TODAY, SATURDAY]);
         const usual = pharmacy.getState().board;
         expect(findNote('MQ')?.when).toBe('Opening');
-        expect(findNote('OOS/PFL')).toMatchObject({ when: '12 PM - 4 PM', technicianIds: [5] });
+        expect(findNote('OOS/PFL')).toMatchObject({ when: '4 PM', technicianIds: [5] });
+        expect(findNote('PCP')?.when).toBe('8 PM');
 
         const defaults = DEFAULT_SETTINGS.autogeneration;
         pharmacy.updateSettings({
+            closeTime: '20:00',
             autogeneration: {
                 ...defaults,
                 hasLunch: false,
                 hasDelivery: false,
-                tasks: { ...defaults.tasks, MQ: { when: 'By 10 AM' } },
+                tasks: { ...defaults.tasks, MQ: { isAutomatic: false, when: 'By 10 AM' } },
             },
         });
 
@@ -296,6 +298,9 @@ describe('pharmacy', () => {
         pharmacy.importSchedule(SCHEDULE, [TODAY, SATURDAY]);
         expect(findNote('MQ')?.when).toBe('By 10 AM');
         expect(findNote('OOS/PFL')).toMatchObject({ when: '', technicianIds: [] });
+
+        // PCP is due an hour before the pharmacy closes by its settings, at 8:00 now.
+        expect(findNote('PCP')?.when).toBe('7 PM');
 
         // The Saturday no longer has a slot that ends with lunch.
         pharmacy.openBoard(SATURDAY);

@@ -1,19 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import { createBlankBoard, createNote } from '@/lib/board';
-import type { AutogenerationSettings, TimeSlot, ZoneKey } from '@/lib/records';
+import type { AutogenerationSettings, TaskSettings, TimeSlot, ZoneKey } from '@/lib/records';
 import {
     fillBoardFromShifts,
     findDayHours,
+    formatClosingDueTime,
     planRotation,
     type Rotation,
     type RotationOptions,
     type WorkShift,
 } from '@/lib/rotation';
 import { DEFAULT_SETTINGS } from '@/lib/settings';
+import { findClosingMinutes } from '@/lib/times';
 import { ZONES } from '@/lib/zones';
 
 const AUTOGENERATION = DEFAULT_SETTINGS.autogeneration;
-const OPTIONS: RotationOptions = { boardDate: '2026-11-12', clockFormat: '12-hour', autogeneration: AUTOGENERATION };
+
+/** The pharmacy closes at 10:00 PM by its settings, an hour after the weekday's last technician leaves. */
+const OPTIONS: RotationOptions = {
+    boardDate: '2026-11-12',
+    clockFormat: '12-hour',
+    autogeneration: AUTOGENERATION,
+    closingMinutes: findClosingMinutes(DEFAULT_SETTINGS),
+};
 
 function createShift(technicianId: number, startTime: string, endTime: string): WorkShift {
     return { technicianId, startTime, endTime };
@@ -44,6 +53,13 @@ const WEEKEND: readonly WorkShift[] = [
  */
 function configure(changes: Partial<AutogenerationSettings>): RotationOptions {
     return { ...OPTIONS, autogeneration: { ...AUTOGENERATION, ...changes } };
+}
+
+/**
+ * A task worded the pharmacy's own way.
+ */
+function word(when: string): TaskSettings {
+    return { isAutomatic: false, when };
 }
 
 function plan(shifts: readonly WorkShift[], options: RotationOptions = OPTIONS): Rotation {
@@ -253,7 +269,7 @@ describe('rotation', () => {
         ]);
     });
 
-    it('ends a time slot at noon, when the delivery arrives, where that cuts the morning evenly', () => {
+    it('ends a time slot at noon, when the delivery starts, where that cuts the morning evenly', () => {
         // Nobody starts at noon. 4 comes in at 11:00, and is on the slot from 10:00 to noon.
         const morning = [
             createShift(1, '08:45', '17:00'),
@@ -379,17 +395,18 @@ describe('rotation', () => {
     it('gives the delivery to one of those who start at noon, out of the zones until 3 or 4 PM', () => {
         const rotation = plan(WEEKDAY);
 
+        // Its tasks say when it is due, and not when it starts.
         expect(findTask(rotation, 'Exception counts')).toEqual({
             what: 'Exception counts',
-            when: '12 PM - 4 PM',
+            when: '4 PM',
             technicianIds: [5],
         });
-        expect(findTask(rotation, 'OOS/PFL')).toMatchObject({ when: '12 PM - 4 PM', technicianIds: [5] });
+        expect(findTask(rotation, 'OOS/PFL')).toMatchObject({ when: '4 PM', technicianIds: [5] });
 
-        // A slot that starts at 3:00 has them back in the zones then.
+        // A slot that starts at 3:00 has them back in the zones then, so that is when their tasks are due.
         const earlier = plan([...WEEKDAY, createShift(7, '15:00', '21:00')]);
-        expect(findTask(earlier, 'OOS/PFL')).toMatchObject({ when: '12 PM - 3 PM', technicianIds: [5] });
-        expect(findTask(plan(WEEKDAY, { ...OPTIONS, clockFormat: '24-hour' }), 'OOS/PFL')?.when).toBe('12:00 - 16:00');
+        expect(findTask(earlier, 'OOS/PFL')).toMatchObject({ when: '3 PM', technicianIds: [5] });
+        expect(findTask(plan(WEEKDAY, { ...OPTIONS, clockFormat: '24-hour' }), 'OOS/PFL')?.when).toBe('16:00');
     });
 
     it('has nobody on the delivery on a day nobody starts at noon', () => {
@@ -435,11 +452,11 @@ describe('rotation', () => {
         expect(findDayHours(overLunch, open.autogeneration)).toEqual({ openTime: '13:00', closeTime: '14:00' });
     });
 
-    it("gives the delivery to one of those who start when the pharmacy's settings say it arrives", () => {
+    it("gives the delivery to one of those on the shift the pharmacy's settings put in charge of it", () => {
         // 4 starts at 11:00. With nobody else coming or going at 1:00, they have it until 2:00.
         const atEleven = plan(WEEKDAY, configure({ deliveryStartTime: '11:00', deliveryEndTime: '14:00' }));
-        expect(findTask(atEleven, 'Exception counts')).toMatchObject({ when: '11 AM - 2 PM', technicianIds: [4] });
-        expect(findTask(atEleven, 'OOS/PFL')).toMatchObject({ when: '11 AM - 2 PM', technicianIds: [4] });
+        expect(findTask(atEleven, 'Exception counts')).toMatchObject({ when: '2 PM', technicianIds: [4] });
+        expect(findTask(atEleven, 'OOS/PFL')).toMatchObject({ when: '2 PM', technicianIds: [4] });
         expect(atEleven.timeSlots.slice(0, 4).map(listPeople)).toEqual([
             [1, 2],
             [1, 2, 3],
@@ -449,22 +466,23 @@ describe('rotation', () => {
 
         // 3 starts at 10:00, and is back an hour before noon, when 4 comes in and a slot starts.
         const atTen = plan(WEEKDAY, configure({ deliveryStartTime: '10:00', deliveryEndTime: '12:00' }));
-        expect(findTask(atTen, 'OOS/PFL')).toMatchObject({ when: '10 AM - 11 AM', technicianIds: [3] });
+        expect(findTask(atTen, 'OOS/PFL')).toMatchObject({ when: '11 AM', technicianIds: [3] });
         expect(listSlotTimes(atTen).slice(0, 2)).toEqual(['09:00-11:00', '11:00-14:00']);
 
         // A delivery of an hour has no hour to be back sooner by.
         const anHour = plan(WEEKDAY, configure({ deliveryStartTime: '12:00', deliveryEndTime: '13:00' }));
-        expect(findTask(anHour, 'OOS/PFL')).toMatchObject({ when: '12 PM - 1 PM', technicianIds: [5] });
+        expect(findTask(anHour, 'OOS/PFL')).toMatchObject({ when: '1 PM', technicianIds: [5] });
 
         // 7 comes in at 1:00, half an hour before lunch, so both they and the delivery count from lunch.
         const beforeLunch = plan(
             [...WEEKDAY, createShift(7, '13:00', '21:00')],
             configure({ deliveryStartTime: '13:00', deliveryEndTime: '16:00' })
         );
-        expect(findTask(beforeLunch, 'OOS/PFL')).toMatchObject({ when: '1:30 PM - 4 PM', technicianIds: [7] });
+        expect(findTask(beforeLunch, 'OOS/PFL')).toMatchObject({ when: '4 PM', technicianIds: [7] });
+        expect(beforeLunch.timeSlots.filter((slot) => slot.endTime <= '16:00').flatMap(listPeople)).not.toContain(7);
     });
 
-    it('has nobody on a delivery that is turned off, or that arrives when nobody starts', () => {
+    it('has nobody on a delivery that is turned off, or that is given to a shift nobody works', () => {
         const nobody = { when: '', technicianIds: [] };
         const off = plan(WEEKDAY, configure({ hasDelivery: false }));
         const beforeOpening = plan(WEEKDAY, configure({ deliveryStartTime: '06:00', deliveryEndTime: '08:00' }));
@@ -492,21 +510,27 @@ describe('rotation', () => {
     it("writes each task's when as the pharmacy's settings word it", () => {
         const tasks = {
             ...AUTOGENERATION.tasks,
-            MQ: { when: ' By 10 AM ' },
-            PCP: { when: '' },
-            'OOS/PFL': { when: 'After lunch' },
+            MQ: word(' By 10 AM '),
+            MSC: word(''),
+            PCP: word('All day'),
+            TPR: word(''),
+            'OOS/PFL': word('After lunch'),
         };
         const rotation = plan(WEEKDAY, configure({ tasks }));
 
         expect(findTask(rotation, 'MQ')).toMatchObject({ when: 'By 10 AM', technicianIds: [1, 2] });
-        expect(findTask(rotation, 'MSC')?.when).toBe('Opening');
-
-        // Left empty, nothing is written, and the task is still given out.
-        expect(findTask(rotation, 'PCP')).toMatchObject({ when: '', technicianIds: [1, 4] });
-
-        // The delivery's tasks get its hours where the pharmacy has no words of its own for them.
+        expect(findTask(rotation, 'WCB/CMD')?.when).toBe('Morning');
+        expect(findTask(rotation, 'PCP')).toMatchObject({ when: 'All day', technicianIds: [1, 4] });
         expect(findTask(rotation, 'OOS/PFL')).toMatchObject({ when: 'After lunch', technicianIds: [5] });
-        expect(findTask(rotation, 'Exception counts')).toMatchObject({ when: '12 PM - 4 PM', technicianIds: [5] });
+
+        // Left empty, nothing is written, for a task that has a time it is due too. It is still given out.
+        expect(findTask(rotation, 'MSC')).toMatchObject({ when: '', technicianIds: [2] });
+        expect(findTask(rotation, 'TPR')?.when).toBe('');
+        expect(findTask(rotation, 'TPR')?.technicianIds).toHaveLength(2);
+
+        // The tasks left as they were keep the time they are due.
+        expect(findTask(rotation, 'Exception counts')).toMatchObject({ when: '4 PM', technicianIds: [5] });
+        expect(findTask(rotation, 'Deletes')?.when).toBe('8 PM');
 
         // Who has what, and when the slots are, does not change with the wording.
         expect(rotation.timeSlots).toEqual(plan(WEEKDAY).timeSlots);
@@ -541,13 +565,43 @@ describe('rotation', () => {
 
         expect(teams.map((task) => task.technicianIds.length)).toEqual([2, 2, 2]);
         expect(teams.flatMap((task) => task.technicianIds).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6]);
-        expect(teams.every((task) => task.when === 'All day')).toBe(true);
         expect([1, 2]).toContain(teams[0].technicianIds[0]);
 
         // One technician has all three, and nobody is left for WCB/CMD.
         const alone = plan([createShift(1, '09:00', '13:00')]);
         expect(['PCP', 'TPR', 'Deletes'].map((what) => findTask(alone, what)?.technicianIds)).toEqual([[1], [1], [1]]);
         expect(findTask(alone, 'WCB/CMD')).toMatchObject({ when: '', technicianIds: [] });
+    });
+
+    it('has PCP, TPR and Deletes due an hour before the pharmacy closes, or before the day ends if that is sooner', () => {
+        const listWhens = (rotation: Rotation) =>
+            ['PCP', 'TPR', 'Deletes'].map((what) => findTask(rotation, what)?.when);
+        const closeAt = (hour: number): RotationOptions => ({ ...OPTIONS, closingMinutes: hour * 60 });
+
+        // The pharmacy closes at 9:00, when the weekday's last technician leaves.
+        expect(listWhens(plan(WEEKDAY, closeAt(21)))).toEqual(['8 PM', '8 PM', '8 PM']);
+        expect(listWhens(plan(WEEKDAY, { ...closeAt(21), clockFormat: '24-hour' }))).toEqual([
+            '20:00',
+            '20:00',
+            '20:00',
+        ]);
+
+        // It closes at 8:00, an hour before they leave.
+        expect(listWhens(plan(WEEKDAY, closeAt(20)))).toEqual(['7 PM', '7 PM', '7 PM']);
+
+        // The day ends first: the weekend day at 6:00, and the weekday of a pharmacy that closes at 10:00, past
+        // midnight, or never.
+        expect(listWhens(plan(WEEKEND, closeAt(21)))).toEqual(['5 PM', '5 PM', '5 PM']);
+        expect(listWhens(plan(WEEKDAY))).toEqual(['8 PM', '8 PM', '8 PM']);
+        expect(listWhens(plan(WEEKDAY, closeAt(26)))).toEqual(['8 PM', '8 PM', '8 PM']);
+    });
+
+    it('writes the time an hour before closing, past midnight too', () => {
+        expect(formatClosingDueTime(21 * 60, '12-hour')).toBe('8 PM');
+        expect(formatClosingDueTime(21 * 60 + 30, '12-hour')).toBe('8:30 PM');
+        expect(formatClosingDueTime(24 * 60, '24-hour')).toBe('23:00');
+        expect(formatClosingDueTime(25 * 60, '12-hour')).toBe('12 AM');
+        expect(formatClosingDueTime(26 * 60, '12-hour')).toBe('1 AM');
     });
 
     it("writes the rotation on a board, and keeps what is not the rotation's", () => {

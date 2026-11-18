@@ -116,9 +116,12 @@ export type TaskName = 'Exception counts' | 'WCB/CMD' | 'PCP' | 'OOS/PFL' | 'TPR
  */
 export interface TaskSettings {
     /**
-     * What goes under "When". With '', nothing does, but for the delivery's tasks, which get the hours of the
-     * delivery.
+     * Whether "When" gets the time the task is due (lib/rotation.ts): the delivery's due time, or an hour before
+     * closing. It follows the settings those times come from. Never true for a task that has no such time.
      */
+    isAutomatic: boolean;
+
+    /** What goes under "When" otherwise: the pharmacy's own words. With '', nothing does. */
     when: string;
 }
 
@@ -133,13 +136,13 @@ export interface AutogenerationSettings {
     lunchStartTime: string;
     lunchEndTime: string;
 
-    /** Whether a technician puts the delivery away, with no station meanwhile. */
+    /** Whether a technician is in charge of the delivery, with no station until it is due. */
     hasDelivery: boolean;
 
-    /** When the delivery arrives. */
+    /** When the shift in charge of the delivery starts. */
     deliveryStartTime: string;
 
-    /** When it is put away, at the latest. */
+    /** When the delivery is due. */
     deliveryEndTime: string;
     tasks: Readonly<Record<TaskName, TaskSettings>>;
 }

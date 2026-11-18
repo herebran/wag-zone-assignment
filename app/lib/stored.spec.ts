@@ -121,7 +121,13 @@ describe('stored', () => {
             hasDelivery: false,
             deliveryStartTime: '10:00',
             deliveryEndTime: '13:00',
-            tasks: { ...defaults.tasks, MQ: { when: 'By 10 AM' }, PCP: { when: '' } },
+            tasks: {
+                ...defaults.tasks,
+                MQ: { isAutomatic: false, when: 'By 10 AM' },
+                MSC: { isAutomatic: false, when: '' },
+                PCP: { isAutomatic: false, when: 'All day' },
+                TPR: { isAutomatic: false, when: '' },
+            },
         };
         expect(readSettings(passThroughJson({ ...DEFAULT_SETTINGS, autogeneration })).autogeneration).toEqual(
             autogeneration
@@ -130,7 +136,27 @@ describe('stored', () => {
         // Settings saved before there was one.
         expect(readSettings({ hasNotes: false }).autogeneration).toEqual(defaults);
 
-        // A time that is none, a lunch that ends before it starts, and tasks with no wording or none that is text.
+        // Saved before a task could be automatic: an empty wording was how a task got the time it is due.
+        const before = readSettings({
+            autogeneration: {
+                tasks: {
+                    'Exception counts': { when: '' },
+                    PCP: { when: '' },
+                    TPR: { when: 'All day' },
+                    MQ: { when: '' },
+                    MSC: { when: 'First thing' },
+                },
+            },
+        });
+        expect(before.autogeneration.tasks).toEqual({
+            ...defaults.tasks,
+            TPR: { isAutomatic: false, when: 'All day' },
+            MQ: { isAutomatic: false, when: '' },
+            MSC: { isAutomatic: false, when: 'First thing' },
+        });
+
+        // A time that is none, a lunch that ends before it starts, tasks with no wording or none that is text, and
+        // one that says it is automatic and has no time it is due.
         const read = readSettings({
             autogeneration: {
                 hasLunch: 'yes',
@@ -138,13 +164,23 @@ describe('stored', () => {
                 lunchEndTime: '13:30',
                 deliveryStartTime: 'noon',
                 deliveryEndTime: '18:00',
-                tasks: { MQ: { when: 7 }, PCP: 'All day', TPR: { when: 'Tuesday' } },
+                tasks: {
+                    MQ: { when: 7 },
+                    PCP: 'All day',
+                    TPR: { when: 'Tuesday' },
+                    Deletes: { isAutomatic: true, when: 'Tuesday' },
+                    MSC: { isAutomatic: true, when: 'First thing' },
+                },
             },
         });
         expect(read.autogeneration).toEqual({
             ...defaults,
             deliveryEndTime: '18:00',
-            tasks: { ...defaults.tasks, TPR: { when: 'Tuesday' } },
+            tasks: {
+                ...defaults.tasks,
+                TPR: { isAutomatic: false, when: 'Tuesday' },
+                MSC: { isAutomatic: false, when: 'First thing' },
+            },
         });
     });
 

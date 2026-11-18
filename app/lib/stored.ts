@@ -9,7 +9,15 @@ import * as z from 'zod';
 import { createBlankBoard } from '@/lib/board';
 import { isIsoDate } from '@/lib/dates';
 import { DEFAULT_ROLE, technicianNamesSchema } from '@/lib/names';
-import type { AutogenerationSettings, Board, SavedBoard, Settings, TaskName, Technician } from '@/lib/records';
+import type {
+    AutogenerationSettings,
+    Board,
+    SavedBoard,
+    Settings,
+    TaskName,
+    TaskSettings,
+    Technician,
+} from '@/lib/records';
 import {
     CLOCK_FORMATS,
     DEFAULT_SETTINGS,
@@ -171,10 +179,23 @@ const rosterSchema: z.ZodType<StoredRoster> = createRecordSchema({
 const DEFAULT_AUTOGENERATION = DEFAULT_SETTINGS.autogeneration;
 
 /**
- * How a task is written. Wording that is missing gets the default for the task.
+ * How a task is written. One with no wording gets the task's default. Only a task that has a time it is due can be
+ * automatic, which its default says. One saved before there was isAutomatic (the backup's version 3) is automatic
+ * where its wording is empty, as an empty wording was how it got that time.
  */
 function createTaskSchema(what: TaskName) {
-    return createRecordSchema({ when: z.string().catch(DEFAULT_AUTOGENERATION.tasks[what].when) });
+    const fallback = DEFAULT_AUTOGENERATION.tasks[what];
+
+    return createRecordSchema({
+        isAutomatic: z.boolean().optional().catch(undefined),
+        when: z.string().optional().catch(undefined),
+    }).transform(({ isAutomatic, when }): TaskSettings => {
+        if (fallback.isAutomatic && (isAutomatic ?? when === '')) {
+            return { isAutomatic: true, when: '' };
+        }
+
+        return when === undefined ? fallback : { isAutomatic: false, when };
+    });
 }
 
 /**

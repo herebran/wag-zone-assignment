@@ -131,6 +131,24 @@ export function listOfferedTimes({
 }
 
 /**
+ * When the pharmacy closes, in minutes since the midnight that starts the day. A pharmacy that closes at or before the
+ * hour it opens closes the day after (1 AM is 1500), and a 24-hour pharmacy at the midnight that ends the day.
+ */
+export function findClosingMinutes({
+    openTime,
+    closeTime,
+    isOpenAllDay,
+}: Pick<Settings, 'openTime' | 'closeTime' | 'isOpenAllDay'>): number {
+    const open = findTime(openTime);
+    const close = findTime(closeTime);
+    if (isOpenAllDay || !open || !close) {
+        return MINUTES_PER_DAY;
+    }
+
+    return close.minutes > open.minutes ? close.minutes : close.minutes + MINUTES_PER_DAY;
+}
+
+/**
  * The time one hour after a start, from the list of offered times. A slot that gets a start ends then until told
  * otherwise. Null when the list ends before that.
  */
