@@ -19,7 +19,7 @@ import { castDraft, produce } from 'immer';
 import { createTimeSlot, DEFAULT_TIME_SLOT_COUNT } from '@/lib/board';
 import { parseIsoDate } from '@/lib/dates';
 import type { AutogenerationSettings, Board, ClockFormat, TaskName, TimeSlot, ZoneKey } from '@/lib/records';
-import { findTime, findTimeAt, formatShortTime, MINUTES_PER_DAY, MINUTES_PER_HOUR } from '@/lib/times';
+import { findTime, findTimeAt, formatShortTime, MINUTES_PER_HOUR } from '@/lib/times';
 import { findZoneGroup, ZONES } from '@/lib/zones';
 
 /**
@@ -55,18 +55,11 @@ export interface RotationTask {
 export type TaskRule = 'delivery' | 'openers' | 'oneOpener' | 'morning' | 'everyone';
 
 /**
- * When a task is due, which is what it gets under "When" until the pharmacy words it its own way: when the delivery
- * is, an hour before the pharmacy closes, or at no time.
- */
-export type TaskDue = 'delivery' | 'closing' | 'none';
-
-/**
- * A task the rotation gives out, who it goes to, and when it is due.
+ * A task the rotation gives out, and who it goes to.
  */
 export interface GeneratedTask {
     what: TaskName;
     rule: TaskRule;
-    due: TaskDue;
 }
 
 export interface Rotation {
@@ -83,7 +76,7 @@ export interface RotationOptions {
     /** How the times in a task's "when" are written. */
     clockFormat: ClockFormat;
 
-    /** The pharmacy's lunch, its delivery, and its wording for the tasks. */
+    /** The pharmacy's lunch, its delivery, and when its tasks are due. */
     autogeneration: AutogenerationSettings;
 
     /** When the pharmacy closes by its settings, in minutes since the midnight that starts the day. */
@@ -217,9 +210,6 @@ const DELIVERY_EARLY_MINUTES = 60;
 /** Someone who starts before noon is a morning person. */
 const NOON = 12 * MINUTES_PER_HOUR;
 
-/** A task for the whole day is due an hour before the pharmacy closes. */
-const CLOSING_DUE_MINUTES = 60;
-
 /** With one technician, they have the whole Green Zone. With two, the other fills. */
 const SMALL_TEAM_ROLES: readonly Role[] = [['outWindow', 'driveThru'], ['fill1']];
 
@@ -243,18 +233,18 @@ const SAME_STATION_COST = 1000;
 const SAME_ZONE_COST = 200;
 
 /**
- * The tasks, by their names on the sheet, in the order they are given out, who each goes to and when it is due. The
- * pharmacy's settings can word the "When" of each their own way.
+ * The tasks, by their names on the sheet, in the order they are given out, and who each goes to. When each is due is
+ * in the pharmacy's settings.
  */
 export const GENERATED_TASKS: readonly GeneratedTask[] = [
-    { what: 'Exception counts', rule: 'delivery', due: 'delivery' },
-    { what: 'OOS/PFL', rule: 'delivery', due: 'delivery' },
-    { what: 'MQ', rule: 'openers', due: 'none' },
-    { what: 'MSC', rule: 'oneOpener', due: 'none' },
-    { what: 'WCB/CMD', rule: 'morning', due: 'none' },
-    { what: 'PCP', rule: 'everyone', due: 'closing' },
-    { what: 'TPR', rule: 'everyone', due: 'closing' },
-    { what: 'Deletes', rule: 'everyone', due: 'closing' },
+    { what: 'Exception counts', rule: 'delivery' },
+    { what: 'OOS/PFL', rule: 'delivery' },
+    { what: 'MQ', rule: 'openers' },
+    { what: 'MSC', rule: 'oneOpener' },
+    { what: 'WCB/CMD', rule: 'morning' },
+    { what: 'PCP', rule: 'everyone' },
+    { what: 'TPR', rule: 'everyone' },
+    { what: 'Deletes', rule: 'everyone' },
 ];
 
 /** Days are counted from here, to tell one day's turns from the next day's. */
@@ -288,17 +278,6 @@ export function fillBoardFromShifts(board: Board, shifts: readonly WorkShift[], 
 
     // A board that already says all this is returned as it was, like any change that changes nothing.
     return JSON.stringify(filled) === JSON.stringify(board) ? board : filled;
-}
-
-/**
- * The time a task for the whole day is due, as it is written under "When": an hour before the pharmacy closes.
- *
- * @param closingMinutes since the midnight that starts the day, and more than a day's for a closing after midnight
- */
-export function formatClosingDueTime(closingMinutes: number, clockFormat: ClockFormat): string {
-    const dueMinutes = (closingMinutes - CLOSING_DUE_MINUTES + MINUTES_PER_DAY) % MINUTES_PER_DAY;
-
-    return formatShortTime(findTimeAt(dueMinutes), clockFormat);
 }
 
 /**
@@ -877,7 +856,7 @@ function assignRoles(
  * - MSC: one opener, who is not on PCP where there is another;
  * - WCB/CMD: one morning person who is not on PCP, and does not open where there is another.
  *
- * Under "When" each gets the time it is due, or the pharmacy's own words where it has some.
+ * Under "When" each gets the time it is due on the day, or the pharmacy's own text, as its settings say.
  */
 function planTasks(
     { technicianIds, attendances, delivery }: Team,
@@ -936,17 +915,22 @@ function planTasks(
         }
     };
 
-    // When each kind of task is due on this day. The delivery's are due when whoever has it is done with it, and the
-    // day's an hour before the pharmacy closes, or before the last technician leaves where that is sooner.
-    const dueTimes: Readonly<Record<TaskDue, string>> = {
-        delivery: delivery ? formatShortTime(findTimeAt(delivery.end), clockFormat) : '',
-        closing: formatClosingDueTime(Math.min(day.end, closingMinutes), clockFormat),
-        none: '',
-    };
-    const findWhen = ({ what, due }: GeneratedTask) => {
-        const { isAutomatic, when } = autogeneration.tasks[what];
+    // The day closes when the pharmacy does, or when the last technician leaves where that is sooner.
+    const closing = Math.min(day.end, closingMinutes);
+    const formatDue = (minutes: number) => formatShortTime(findTimeAt(minutes), clockFormat);
 
-        return isAutomatic ? dueTimes[due] : when.trim();
+    // What each task gets under "When": the time it is due on this day, or the pharmacy's own text. A task of the
+    // delivery is due when whoever has it is done with it, and a task is never due before the day starts.
+    const findWhen = ({ what }: GeneratedTask) => {
+        const settings = autogeneration.tasks[what];
+        switch (settings.due) {
+            case 'delivery':
+                return delivery ? formatDue(delivery.end) : '';
+            case 'closing':
+                return formatDue(Math.max(day.start, closing - settings.minutesBeforeClosing));
+            default:
+                return settings.when.trim();
+        }
     };
 
     return GENERATED_TASKS.map((task) => createTask(task.what, findWhen(task), findTeam(task)));

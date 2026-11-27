@@ -159,80 +159,89 @@ describe('Settings', () => {
         expect(pharmacy.getState().settings.autogeneration).toMatchObject({ hasLunch: false, hasDelivery: false });
         expect(screen.getByRole('combobox', { name: 'Closed for lunch' })).toHaveAttribute('aria-disabled', 'true');
         expect(screen.getByRole('combobox', { name: 'Due time' })).toHaveAttribute('aria-disabled', 'true');
-        expect(screen.getByRole('textbox', { name: 'OOS/PFL' })).toBeDisabled();
-        expect(screen.getByRole('textbox', { name: 'MQ' })).toBeEnabled();
+        expect(screen.getByRole('combobox', { name: 'OOS/PFL' })).toHaveAttribute('aria-disabled', 'true');
+        expect(screen.getByRole('combobox', { name: 'MQ' })).not.toHaveAttribute('aria-disabled');
     });
 
-    it('fills each task in with the time it is due, and takes the wording the pharmacy gives it', async () => {
+    it("takes when each task is due from a list, or as a text of the pharmacy's own", async () => {
         const { pharmacy, user } = await openSettings();
         const tasks = screen.getByRole('group', { name: 'Task due times' });
-        const findField = (name: string) => within(tasks).getByRole<HTMLInputElement>('textbox', { name });
-        const listValues = (names: readonly string[]) => names.map((name) => findField(name).value);
+        const findDue = (name: string) => within(tasks).getByRole('combobox', { name });
+        const findText = (name: string) =>
+            within(tasks).getByRole<HTMLInputElement>('textbox', { name: `${name} custom text` });
         const findTasks = () => pharmacy.getState().settings.autogeneration.tasks;
-        const choose = async (name: string, time: string) => {
-            await user.click(screen.getByRole('combobox', { name }));
-            await user.click(await screen.findByRole('option', { name: time }));
+        const listChoices = async () => (await screen.findAllByRole('option')).map((option) => option.textContent);
+        const choose = async (name: string, due: string) => {
+            await user.click(findDue(name));
+            await user.click(await screen.findByRole('option', { name: due }));
         };
         const restore = screen.getByRole('button', { name: 'Restore defaults' });
 
-        // In the order of the sheet. The delivery's tasks have its due time, and PCP, TPR and Deletes the hour
-        // before the pharmacy closes, which is at 10:00.
-        const fields = within(tasks).getAllByRole<HTMLInputElement>('textbox');
-        expect(fields.map((field) => `${field.labels?.[0].textContent}: ${field.value}`)).toEqual([
-            'Exception counts: 4 PM',
-            'WCB/CMD: Morning',
-            'PCP: 9 PM',
-            'OOS/PFL: 4 PM',
-            'TPR: 9 PM',
-            'Deletes: 9 PM',
-            'MQ: Opening',
-            'MSC: Opening',
+        // In the order of the sheet. A task that has a text of its own has it beside the list.
+        const names = ['Exception counts', 'WCB/CMD', 'PCP', 'OOS/PFL', 'TPR', 'Deletes', 'MQ', 'MSC'];
+        const dues = within(tasks).getAllByRole('combobox');
+        expect(names.map((name) => dues.indexOf(findDue(name)))).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+        expect(dues.map((due) => due.textContent)).toEqual([
+            'Delivery due time',
+            'Custom text',
+            '1 hour before closing',
+            'Delivery due time',
+            '1 hour before closing',
+            '1 hour before closing',
+            'Custom text',
+            'Custom text',
         ]);
-        expect(findField('MQ')).toHaveAccessibleDescription('Assigned to all openers');
+        expect(within(tasks).getAllByRole('textbox')).toHaveLength(3);
+        expect(['WCB/CMD', 'MQ', 'MSC'].map((name) => findText(name).value)).toEqual(['Morning', 'Opening', 'Opening']);
+        expect(findDue('MQ')).toHaveAccessibleDescription('Assigned to all openers');
         expect(restore).toBeDisabled();
 
-        // Those times follow the settings they come from, and that is no wording of the pharmacy's own.
-        await choose('Pharmacy closes', '9:00 PM');
-        await choose('Due time', '3:00 PM');
-        expect(listValues(['PCP', 'TPR', 'Deletes', 'Exception counts', 'OOS/PFL'])).toEqual([
-            '8 PM',
-            '8 PM',
-            '8 PM',
-            '3 PM',
-            '3 PM',
+        // Any task can be due before closing, or as a text says. Only a task of the delivery can be due with it.
+        await user.click(findDue('PCP'));
+        expect(await listChoices()).toEqual([
+            'At closing',
+            '30 minutes before closing',
+            '1 hour before closing',
+            '2 hours before closing',
+            '3 hours before closing',
+            'Custom text',
         ]);
-        expect(findTasks()).toEqual(DEFAULT_SETTINGS.autogeneration.tasks);
+        await user.click(screen.getByRole('option', { name: '2 hours before closing' }));
+        await user.click(findDue('OOS/PFL'));
+        expect((await listChoices())[0]).toBe('Delivery due time');
+        await user.click(screen.getByRole('option', { name: 'At closing' }));
 
-        // The pharmacy's own wording stays as typed, and an emptied field writes nothing.
-        await user.clear(findField('MQ'));
-        await user.type(findField('MQ'), 'By 10 AM');
-        await user.clear(findField('PCP'));
-        await user.type(findField('PCP'), 'All day');
-        await user.clear(findField('TPR'));
-        await user.clear(findField('MSC'));
+        // The pharmacy's own text is typed beside the list. A task that had none starts with an empty one, which
+        // writes nothing.
+        await choose('TPR', 'Custom text');
+        expect(findText('TPR')).toHaveValue('');
+        await choose('Deletes', 'Custom text');
+        await user.type(findText('Deletes'), 'All day');
+        await user.clear(findText('MSC'));
+        await user.type(findText('MSC'), 'By 10 AM');
+        await choose('MQ', '3 hours before closing');
+        expect(within(tasks).queryByRole('textbox', { name: 'MQ custom text' })).not.toBeInTheDocument();
         expect(findTasks()).toEqual({
             ...DEFAULT_SETTINGS.autogeneration.tasks,
-            MQ: { isAutomatic: false, when: 'By 10 AM' },
-            PCP: { isAutomatic: false, when: 'All day' },
-            TPR: { isAutomatic: false, when: '' },
-            MSC: { isAutomatic: false, when: '' },
+            PCP: { due: 'closing', minutesBeforeClosing: 120 },
+            'OOS/PFL': { due: 'closing', minutesBeforeClosing: 0 },
+            TPR: { due: 'text', when: '' },
+            Deletes: { due: 'text', when: 'All day' },
+            MSC: { due: 'text', when: 'By 10 AM' },
+            MQ: { due: 'closing', minutesBeforeClosing: 180 },
         });
 
-        // An emptied field shows what it had as a placeholder. Only the fields left alone follow a new closing time.
-        await choose('Pharmacy closes', '8:00 PM');
-        expect(listValues(['PCP', 'TPR', 'Deletes', 'MSC'])).toEqual(['All day', '', '7 PM', '']);
-        expect(['TPR', 'MSC'].map((name) => findField(name).placeholder)).toEqual(['7 PM', 'Opening']);
-
-        // Typing the time back in has the field follow it again.
-        await user.type(findField('TPR'), '7 PM');
-        expect(findTasks().TPR).toEqual({ isAutomatic: true, when: '' });
-        await choose('Pharmacy closes', '9:00 PM');
-        expect(findField('TPR')).toHaveValue('8 PM');
+        // A task that has a text by default starts with it again, and one of the delivery can be due with it again.
+        await choose('MQ', 'Custom text');
+        expect(findText('MQ')).toHaveValue('Opening');
+        await choose('OOS/PFL', 'Delivery due time');
+        expect(findTasks()).toMatchObject({ MQ: { due: 'text', when: 'Opening' }, 'OOS/PFL': { due: 'delivery' } });
 
         await user.click(restore);
         expect(await screen.findByText('Defaults restored')).toBeInTheDocument();
         expect(pharmacy.getState().settings.autogeneration).toEqual(DEFAULT_SETTINGS.autogeneration);
-        expect(listValues(['MQ', 'MSC', 'PCP', 'Exception counts'])).toEqual(['Opening', 'Opening', '8 PM', '4 PM']);
+        expect(findDue('PCP')).toHaveTextContent('1 hour before closing');
+        expect(findText('MSC')).toHaveValue('Opening');
         expect(restore).toBeDisabled();
     });
 

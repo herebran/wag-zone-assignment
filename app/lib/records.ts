@@ -112,18 +112,14 @@ export type ExportStyle = 'list' | 'pdf';
 export type TaskName = 'Exception counts' | 'WCB/CMD' | 'PCP' | 'OOS/PFL' | 'TPR' | 'Deletes' | 'MQ' | 'MSC';
 
 /**
- * How one task is written on a board filled in from a schedule.
+ * When one task is due on a board filled in from a schedule (lib/rotation.ts): with the delivery, some time before
+ * the pharmacy closes, or as a text of the pharmacy's own says. For the first two the board gets the time of its own
+ * day ("8 PM"). An empty text writes nothing.
  */
-export interface TaskSettings {
-    /**
-     * Whether "When" gets the time the task is due (lib/rotation.ts): the delivery's due time, or an hour before
-     * closing. It follows the settings those times come from. Never true for a task that has no such time.
-     */
-    isAutomatic: boolean;
-
-    /** What goes under "When" otherwise: the pharmacy's own words. With '', nothing does. */
-    when: string;
-}
+export type TaskSettings =
+    | { due: 'delivery' }
+    | { due: 'closing'; minutesBeforeClosing: number }
+    | { due: 'text'; when: string };
 
 /**
  * What "Generate from schedule" goes by to work out a day (lib/rotation.ts): the pharmacy's lunch, its delivery, and

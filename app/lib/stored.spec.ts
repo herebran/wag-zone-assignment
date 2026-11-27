@@ -123,10 +123,11 @@ describe('stored', () => {
             deliveryEndTime: '13:00',
             tasks: {
                 ...defaults.tasks,
-                MQ: { isAutomatic: false, when: 'By 10 AM' },
-                MSC: { isAutomatic: false, when: '' },
-                PCP: { isAutomatic: false, when: 'All day' },
-                TPR: { isAutomatic: false, when: '' },
+                MQ: { due: 'text', when: 'By 10 AM' },
+                MSC: { due: 'closing', minutesBeforeClosing: 180 },
+                PCP: { due: 'text', when: '' },
+                TPR: { due: 'closing', minutesBeforeClosing: 0 },
+                'OOS/PFL': { due: 'closing', minutesBeforeClosing: 30 },
             },
         };
         expect(readSettings(passThroughJson({ ...DEFAULT_SETTINGS, autogeneration })).autogeneration).toEqual(
@@ -136,27 +137,31 @@ describe('stored', () => {
         // Settings saved before there was one.
         expect(readSettings({ hasNotes: false }).autogeneration).toEqual(defaults);
 
-        // Saved before a task could be automatic: an empty wording was how a task got the time it is due.
+        // A task was first saved as a text alone, then as a text that could be automatic. An empty or an automatic
+        // one got the time the task was due, which is its default now. Any other is the pharmacy's own text.
         const before = readSettings({
             autogeneration: {
                 tasks: {
                     'Exception counts': { when: '' },
+                    'OOS/PFL': { isAutomatic: true, when: '' },
                     PCP: { when: '' },
                     TPR: { when: 'All day' },
+                    Deletes: { isAutomatic: false, when: '' },
                     MQ: { when: '' },
-                    MSC: { when: 'First thing' },
+                    MSC: { isAutomatic: false, when: 'First thing' },
                 },
             },
         });
         expect(before.autogeneration.tasks).toEqual({
             ...defaults.tasks,
-            TPR: { isAutomatic: false, when: 'All day' },
-            MQ: { isAutomatic: false, when: '' },
-            MSC: { isAutomatic: false, when: 'First thing' },
+            TPR: { due: 'text', when: 'All day' },
+            Deletes: { due: 'text', when: '' },
+            MQ: { due: 'text', when: '' },
+            MSC: { due: 'text', when: 'First thing' },
         });
 
-        // A time that is none, a lunch that ends before it starts, tasks with no wording or none that is text, and
-        // one that says it is automatic and has no time it is due.
+        // A time that is none, a lunch that ends before it starts, and tasks that are due by nothing that makes sense:
+        // no text, a time before closing that is not offered, a delivery the task is not of.
         const read = readSettings({
             autogeneration: {
                 hasLunch: 'yes',
@@ -167,9 +172,10 @@ describe('stored', () => {
                 tasks: {
                     MQ: { when: 7 },
                     PCP: 'All day',
-                    TPR: { when: 'Tuesday' },
-                    Deletes: { isAutomatic: true, when: 'Tuesday' },
-                    MSC: { isAutomatic: true, when: 'First thing' },
+                    TPR: { due: 'closing', minutesBeforeClosing: 45 },
+                    Deletes: { due: 'delivery' },
+                    MSC: { due: 'text' },
+                    'WCB/CMD': { due: 'never', when: 'Tuesday' },
                 },
             },
         });
@@ -178,8 +184,8 @@ describe('stored', () => {
             deliveryEndTime: '18:00',
             tasks: {
                 ...defaults.tasks,
-                TPR: { isAutomatic: false, when: 'Tuesday' },
-                MSC: { isAutomatic: false, when: 'First thing' },
+                MSC: { due: 'text', when: '' },
+                'WCB/CMD': { due: 'text', when: 'Tuesday' },
             },
         });
     });

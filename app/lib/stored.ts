@@ -20,8 +20,10 @@ import type {
 } from '@/lib/records';
 import {
     CLOCK_FORMATS,
+    DEFAULT_MINUTES_BEFORE_CLOSING,
     DEFAULT_SETTINGS,
     EXPORT_STYLES,
+    MINUTES_BEFORE_CLOSING,
     NAME_STYLES,
     ROSTER_ORDERS,
     TIME_STEPS,
@@ -179,22 +181,37 @@ const rosterSchema: z.ZodType<StoredRoster> = createRecordSchema({
 const DEFAULT_AUTOGENERATION = DEFAULT_SETTINGS.autogeneration;
 
 /**
- * How a task is written. One with no wording gets the task's default. Only a task that has a time it is due can be
- * automatic, which its default says. One saved before there was isAutomatic (the backup's version 3) is automatic
- * where its wording is empty, as an empty wording was how it got that time.
+ * When a task is due. One that is missing or makes no sense is the task's default: only a task of the delivery can be
+ * due with it. A time before closing that is not offered is the usual one, and a text that is missing is empty.
+ *
+ * A task was first saved as a text alone, then as a text that could be automatic. An empty or an automatic one got the
+ * time the task was due, so it reads as the task's default. Any other is the pharmacy's own text.
  */
 function createTaskSchema(what: TaskName) {
     const fallback = DEFAULT_AUTOGENERATION.tasks[what];
 
     return createRecordSchema({
-        isAutomatic: z.boolean().optional().catch(undefined),
+        due: z.enum(['delivery', 'closing', 'text']).optional().catch(undefined),
+        minutesBeforeClosing: z
+            .number()
+            .refine((minutes) => MINUTES_BEFORE_CLOSING.includes(minutes))
+            .catch(DEFAULT_MINUTES_BEFORE_CLOSING),
         when: z.string().optional().catch(undefined),
-    }).transform(({ isAutomatic, when }): TaskSettings => {
-        if (fallback.isAutomatic && (isAutomatic ?? when === '')) {
-            return { isAutomatic: true, when: '' };
-        }
+        isAutomatic: z.boolean().optional().catch(undefined),
+    }).transform(({ due, minutesBeforeClosing, when, isAutomatic }): TaskSettings => {
+        switch (due) {
+            case 'delivery':
+                return fallback.due === 'delivery' ? { due } : fallback;
+            case 'closing':
+                return { due, minutesBeforeClosing };
+            case 'text':
+                return { due, when: when ?? '' };
+            default: {
+                const hadTime = fallback.due !== 'text' && (isAutomatic ?? when === '');
 
-        return when === undefined ? fallback : { isAutomatic: false, when };
+                return when === undefined || hadTime ? fallback : { due: 'text', when };
+            }
+        }
     });
 }
 

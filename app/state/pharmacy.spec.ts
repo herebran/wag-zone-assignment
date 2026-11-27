@@ -288,7 +288,11 @@ describe('pharmacy', () => {
                 ...defaults,
                 hasLunch: false,
                 hasDelivery: false,
-                tasks: { ...defaults.tasks, MQ: { isAutomatic: false, when: 'By 10 AM' } },
+                tasks: {
+                    ...defaults.tasks,
+                    MQ: { due: 'text', when: 'By 10 AM' },
+                    TPR: { due: 'closing', minutesBeforeClosing: 120 },
+                },
             },
         });
 
@@ -299,8 +303,9 @@ describe('pharmacy', () => {
         expect(findNote('MQ')?.when).toBe('By 10 AM');
         expect(findNote('OOS/PFL')).toMatchObject({ when: '', technicianIds: [] });
 
-        // PCP is due an hour before the pharmacy closes by its settings, at 8:00 now.
+        // PCP is due an hour before the pharmacy closes by its settings, at 8:00 now, and TPR two hours before.
         expect(findNote('PCP')?.when).toBe('7 PM');
+        expect(findNote('TPR')?.when).toBe('6 PM');
 
         // The Saturday no longer has a slot that ends with lunch.
         pharmacy.openBoard(SATURDAY);

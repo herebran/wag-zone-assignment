@@ -1,12 +1,13 @@
 /**
  * What "Generate from schedule" goes by to work out a day: when the pharmacy closes for lunch, which shift is in charge
- * of its delivery and when that is due, and what is written under "When" for each task it gives out. A change counts
- * for the boards generated after it. A board already generated stays as it is.
+ * of its delivery and when that is due, and when each task it gives out is due. A change counts for the boards
+ * generated after it. A board already generated stays as it is.
  */
 import {
     Box,
     Button,
     FormControlLabel,
+    FormHelperText,
     FormLabel,
     MenuItem,
     Stack,
@@ -20,15 +21,13 @@ import { useId } from 'react';
 import usePharmacy from '@/hooks/usePharmacy';
 import usePharmacyState from '@/hooks/usePharmacyState';
 import { STANDARD_NOTES } from '@/lib/board';
-import type { AutogenerationSettings, ClockFormat } from '@/lib/records';
-import { formatClosingDueTime, GENERATED_TASKS, type GeneratedTask } from '@/lib/rotation';
-import { DEFAULT_SETTINGS, TASK_RULE_HINTS } from '@/lib/settings';
+import type { AutogenerationSettings, ClockFormat, TaskSettings } from '@/lib/records';
+import { GENERATED_TASKS, type GeneratedTask } from '@/lib/rotation';
+import { DEFAULT_SETTINGS, describeBeforeClosing, MINUTES_BEFORE_CLOSING, TASK_RULE_HINTS } from '@/lib/settings';
 import {
     ALL_TIMES,
-    findClosingMinutes,
     findTime,
     findTimeAt,
-    formatShortTime,
     formatTime,
     MINUTES_PER_DAY,
     MINUTES_PER_HOUR,
@@ -41,43 +40,23 @@ const HOURS: readonly ClockTime[] = ALL_TIMES.filter((time) => time.minutes % MI
 /** Wide enough for the longest label, "Shift in charge starts at", and the longest time, "12:00 AM (midnight)". */
 const FIELD_WIDTH = 200;
 
+/** Wide enough for the longest due time, "30 minutes before closing". */
+const DUE_WIDTH = 250;
+
 /** The tasks a schedule gives out, in the order the sheet prints them. */
 const TASKS = [...GENERATED_TASKS].sort((a, b) => STANDARD_NOTES.indexOf(a.what) - STANDARD_NOTES.indexOf(b.what));
 
 export default function Autogeneration() {
     const pharmacy = usePharmacy();
     const { enqueueSnackbar } = useSnackbar();
-    const settings = usePharmacyState((state) => state.settings);
-    const { clockFormat, autogeneration } = settings;
+    const clockFormat = usePharmacyState((state) => state.settings.clockFormat);
+    const autogeneration = usePharmacyState((state) => state.settings.autogeneration);
     const tasksLabelId = useId();
 
     const isDefault = JSON.stringify(autogeneration) === JSON.stringify(DEFAULT_SETTINGS.autogeneration);
 
-    // What a task has under "When" by default: the time it is due, which follows the delivery's due time or the
-    // pharmacy's closing time, or else a word.
-    const deliveryDueTime = formatShortTime(autogeneration.deliveryEndTime, clockFormat);
-    const closingDueTime = formatClosingDueTime(findClosingMinutes(settings), clockFormat);
-    const findDefaultWhen = ({ what, due }: GeneratedTask): string => {
-        switch (due) {
-            case 'delivery':
-                return deliveryDueTime;
-            case 'closing':
-                return closingDueTime;
-            default:
-                return DEFAULT_SETTINGS.autogeneration.tasks[what].when;
-        }
-    };
-
     const change = (changes: Partial<AutogenerationSettings>) => {
         pharmacy.updateSettings({ autogeneration: { ...autogeneration, ...changes } });
-    };
-
-    // A field that says the time its task is due keeps following that time. Anything else is the pharmacy's own
-    // wording, an empty field too.
-    const setWhen = (task: GeneratedTask, when: string) => {
-        const isAutomatic = task.due !== 'none' && when === findDefaultWhen(task);
-
-        change({ tasks: { ...autogeneration.tasks, [task.what]: { isAutomatic, when: isAutomatic ? '' : when } } });
     };
 
     const restoreDefaults = () => {
@@ -118,38 +97,26 @@ export default function Autogeneration() {
                 <Stack spacing={0.5}>
                     <FormLabel id={tasksLabelId}>Task due times</FormLabel>
                     <Typography variant='body2' color='textSecondary'>
-                        The text shown in the "When" column of "Other notes and priorities".
+                        Shown in the "When" column of "Other notes and priorities". Times are worked out for each day
+                        and written like "8 PM".
                     </Typography>
                 </Stack>
                 <Box
                     role='group'
                     aria-labelledby={tasksLabelId}
-                    sx={{
-                        display: 'grid',
-                        gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(4, 1fr)' },
-                        gap: 2,
-                    }}
+                    sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' }, gap: 2 }}
                 >
-                    {TASKS.map((task) => {
-                        const { isAutomatic, when } = autogeneration.tasks[task.what];
-                        const defaultWhen = findDefaultWhen(task);
-
-                        return (
-                            <TextField
-                                key={task.what}
-                                size='small'
-                                label={task.what}
-                                value={isAutomatic ? defaultWhen : when}
-                                placeholder={defaultWhen}
-                                helperText={TASK_RULE_HINTS[task.rule]}
-                                autoComplete='off'
-                                disabled={task.rule === 'delivery' && !autogeneration.hasDelivery}
-                                onChange={(event) => setWhen(task, event.target.value)}
-                                // The label stays above the field, so an emptied one can show its placeholder.
-                                slotProps={{ inputLabel: { shrink: true } }}
-                            />
-                        );
-                    })}
+                    {TASKS.map((task) => (
+                        <TaskFields
+                            key={task.what}
+                            task={task}
+                            settings={autogeneration.tasks[task.what]}
+                            isDisabled={task.rule === 'delivery' && !autogeneration.hasDelivery}
+                            onChange={(settings) =>
+                                change({ tasks: { ...autogeneration.tasks, [task.what]: settings } })
+                            }
+                        />
+                    ))}
                 </Box>
             </Stack>
             <Button
@@ -162,6 +129,76 @@ export default function Autogeneration() {
             >
                 Restore defaults
             </Button>
+        </Stack>
+    );
+}
+
+interface TaskFieldsProps {
+    task: GeneratedTask;
+    settings: TaskSettings;
+    isDisabled: boolean;
+    onChange: (settings: TaskSettings) => void;
+}
+
+/**
+ * When one task is due: a time picked from a list, or the pharmacy's own text, typed beside the list.
+ */
+function TaskFields({ task, settings, isDisabled, onChange }: TaskFieldsProps) {
+    const hintId = useId();
+
+    // What the list holds for a time before closing is its minutes.
+    const chosen = settings.due === 'closing' ? String(settings.minutesBeforeClosing) : settings.due;
+
+    // A custom text starts as the text the task has by default, where it has one: "Opening".
+    const defaults = DEFAULT_SETTINGS.autogeneration.tasks[task.what];
+    const choose = (choice: string) => {
+        if (choice === 'delivery') {
+            onChange({ due: 'delivery' });
+        } else if (choice === 'text') {
+            onChange({ due: 'text', when: defaults.due === 'text' ? defaults.when : '' });
+        } else {
+            onChange({ due: 'closing', minutesBeforeClosing: Number(choice) });
+        }
+    };
+
+    return (
+        <Stack>
+            <Stack direction='row' spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                <TextField
+                    select
+                    size='small'
+                    label={task.what}
+                    value={chosen}
+                    disabled={isDisabled}
+                    onChange={(event) => choose(event.target.value)}
+                    slotProps={{ select: { SelectDisplayProps: { 'aria-describedby': hintId } } }}
+                    sx={{ width: DUE_WIDTH }}
+                >
+                    {task.rule === 'delivery' && <MenuItem value='delivery'>Delivery due time</MenuItem>}
+                    {MINUTES_BEFORE_CLOSING.map((minutes) => (
+                        <MenuItem key={minutes} value={String(minutes)}>
+                            {describeBeforeClosing(minutes)}
+                        </MenuItem>
+                    ))}
+                    <MenuItem value='text'>Custom text</MenuItem>
+                </TextField>
+                {settings.due === 'text' && (
+                    <TextField
+                        size='small'
+                        value={settings.when}
+                        placeholder='Text to show'
+                        autoComplete='off'
+                        disabled={isDisabled}
+                        onChange={(event) => onChange({ due: 'text', when: event.target.value })}
+                        slotProps={{ htmlInput: { 'aria-label': `${task.what} custom text` } }}
+                        sx={{ flex: 1, minWidth: 140, maxWidth: DUE_WIDTH }}
+                    />
+                )}
+            </Stack>
+            {/* Under both fields, so the text stays next to its list on a narrow screen. */}
+            <FormHelperText id={hintId} variant='outlined' disabled={isDisabled}>
+                {TASK_RULE_HINTS[task.rule]}
+            </FormHelperText>
         </Stack>
     );
 }
