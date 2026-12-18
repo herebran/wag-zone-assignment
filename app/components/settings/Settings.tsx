@@ -70,8 +70,8 @@ export default function Settings() {
                 />
             </SectionCard>
             <SectionCard
-                title='Autogeneration configuration'
-                description='Controls how "Generate from schedule" fills in each board. Applies to boards generated from now on.'
+                title='Board generation'
+                description='Choose how "Generate from schedule" builds new boards. Changes only affect future boards.'
             >
                 <Autogeneration />
             </SectionCard>

@@ -95,7 +95,7 @@ export default function ScheduleDialog({ onClose }: ScheduleDialogProps) {
                             </DialogContentText>
                             <DialogContentText>
                                 You can adjust delivery hours and task due times in{' '}
-                                <strong>Settings&nbsp;&gt;&nbsp;Autogeneration configuration</strong>.
+                                <strong>Settings&nbsp;&gt;&nbsp;Board generation</strong>.
                             </DialogContentText>
                             {reading.status === 'failed' && <Alert severity='error'>{reading.message}</Alert>}
                         </Stack>

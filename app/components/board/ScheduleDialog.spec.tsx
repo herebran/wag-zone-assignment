@@ -44,7 +44,7 @@ describe('ScheduleDialog', () => {
         expect(dialog).toHaveTextContent(
             'Its shift times are used to automatically fill in time slots, stations, and tasks.'
         );
-        expect(within(dialog).getByText('Settings > Autogeneration configuration')).toBeInTheDocument();
+        expect(within(dialog).getByText('Settings > Board generation')).toBeInTheDocument();
         expect(within(dialog).getByRole('button', { name: 'Select PDF…' })).toBeEnabled();
     });
 

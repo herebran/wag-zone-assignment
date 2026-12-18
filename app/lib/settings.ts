@@ -131,9 +131,9 @@ export function describeBeforeClosing(minutes: number): string {
  * Who a task goes to when a board is generated from a schedule, as the Settings tab says it under the task.
  */
 export const TASK_RULE_HINTS: Readonly<Record<TaskRule, string>> = {
-    delivery: 'Assigned to the delivery technician',
-    openers: 'Assigned to all openers',
-    oneOpener: 'Assigned to one opener',
-    morning: 'Assigned to one morning technician',
-    everyone: 'Shared by all technicians',
+    delivery: 'Assigned to: Delivery technician',
+    openers: 'Assigned to: All openers',
+    oneOpener: 'Assigned to: 1 opener',
+    morning: 'Assigned to: 1 morning technician',
+    everyone: 'Assigned to: All technicians (shared)',
 };

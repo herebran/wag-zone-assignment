@@ -28,6 +28,7 @@ import {
     ALL_TIMES,
     findTime,
     findTimeAt,
+    formatShortTime,
     formatTime,
     MINUTES_PER_DAY,
     MINUTES_PER_HOUR,
@@ -37,11 +38,14 @@ import {
 /** The delivery's times are whole hours, as the shifts are counted. */
 const HOURS: readonly ClockTime[] = ALL_TIMES.filter((time) => time.minutes % MINUTES_PER_HOUR === 0);
 
-/** Wide enough for the longest label, "Shift in charge starts at", and the longest time, "12:00 AM (midnight)". */
+/** Wide enough for the longest label, "Delivery tech shift start", and the longest time, "12:00 AM (midnight)". */
 const FIELD_WIDTH = 200;
 
 /** Wide enough for the longest due time, "30 minutes before closing". */
 const DUE_WIDTH = 250;
+
+/** Wide enough for the longest example an empty text shows, "e.g., 12:45 AM or Opening". */
+const TEXT_MIN_WIDTH = 230;
 
 /** The tasks a schedule gives out, in the order the sheet prints them. */
 const TASKS = [...GENERATED_TASKS].sort((a, b) => STANDARD_NOTES.indexOf(a.what) - STANDARD_NOTES.indexOf(b.what));
@@ -51,6 +55,9 @@ export default function Autogeneration() {
     const { enqueueSnackbar } = useSnackbar();
     const clockFormat = usePharmacyState((state) => state.settings.clockFormat);
     const autogeneration = usePharmacyState((state) => state.settings.autogeneration);
+
+    // A 24-hour pharmacy closes at the midnight that ends the day.
+    const closeTime = usePharmacyState(({ settings }) => (settings.isOpenAllDay ? '24:00' : settings.closeTime));
     const tasksLabelId = useId();
 
     const isDefault = JSON.stringify(autogeneration) === JSON.stringify(DEFAULT_SETTINGS.autogeneration);
@@ -68,10 +75,10 @@ export default function Autogeneration() {
         <Stack spacing={3}>
             <StretchFields
                 name='Lunch closure'
-                description='time slots are planned around the hours the pharmacy is closed.'
+                description='Skip scheduling time slots while the pharmacy is closed.'
                 isOn={autogeneration.hasLunch}
-                startLabel='Closed for lunch'
-                endLabel='Reopens'
+                startLabel='Closes at'
+                endLabel='Reopens at'
                 startTime={autogeneration.lunchStartTime}
                 endTime={autogeneration.lunchEndTime}
                 times={ALL_TIMES}
@@ -81,10 +88,10 @@ export default function Autogeneration() {
             />
             <StretchFields
                 name='Delivery'
-                description="one technician is in charge of the day's delivery and takes no station until it is due."
+                description='Keep one technician off workflow to handle delivery until the due time.'
                 isOn={autogeneration.hasDelivery}
-                startLabel='Shift in charge starts at'
-                endLabel='Due time'
+                startLabel='Delivery tech shift start'
+                endLabel='Delivery due time'
                 startTime={autogeneration.deliveryStartTime}
                 endTime={autogeneration.deliveryEndTime}
                 times={HOURS}
@@ -97,8 +104,8 @@ export default function Autogeneration() {
                 <Stack spacing={0.5}>
                     <FormLabel id={tasksLabelId}>Task due times</FormLabel>
                     <Typography variant='body2' color='textSecondary'>
-                        Shown in the "When" column of "Other notes and priorities". Times are worked out for each day
-                        and written like "8 PM".
+                        Appears in the "When" column under "Other notes and priorities." Times are calculated daily
+                        (e.g., 8 PM).
                     </Typography>
                 </Stack>
                 <Box
@@ -111,6 +118,7 @@ export default function Autogeneration() {
                             key={task.what}
                             task={task}
                             settings={autogeneration.tasks[task.what]}
+                            closingTime={formatShortTime(closeTime, clockFormat)}
                             isDisabled={task.rule === 'delivery' && !autogeneration.hasDelivery}
                             onChange={(settings) =>
                                 change({ tasks: { ...autogeneration.tasks, [task.what]: settings } })
@@ -127,7 +135,7 @@ export default function Autogeneration() {
                 onClick={restoreDefaults}
                 sx={{ alignSelf: 'flex-start' }}
             >
-                Restore defaults
+                Reset to defaults
             </Button>
         </Stack>
     );
@@ -136,6 +144,9 @@ export default function Autogeneration() {
 interface TaskFieldsProps {
     task: GeneratedTask;
     settings: TaskSettings;
+
+    /** When the pharmacy closes, as a board writes it: "10 PM". The example an empty text shows. */
+    closingTime: string;
     isDisabled: boolean;
     onChange: (settings: TaskSettings) => void;
 }
@@ -143,7 +154,7 @@ interface TaskFieldsProps {
 /**
  * When one task is due: a time picked from a list, or the pharmacy's own text, typed beside the list.
  */
-function TaskFields({ task, settings, isDisabled, onChange }: TaskFieldsProps) {
+function TaskFields({ task, settings, closingTime, isDisabled, onChange }: TaskFieldsProps) {
     const hintId = useId();
 
     // What the list holds for a time before closing is its minutes.
@@ -180,18 +191,18 @@ function TaskFields({ task, settings, isDisabled, onChange }: TaskFieldsProps) {
                             {describeBeforeClosing(minutes)}
                         </MenuItem>
                     ))}
-                    <MenuItem value='text'>Custom text</MenuItem>
+                    <MenuItem value='text'>Custom</MenuItem>
                 </TextField>
                 {settings.due === 'text' && (
                     <TextField
                         size='small'
                         value={settings.when}
-                        placeholder='Text to show'
+                        placeholder={`e.g., ${closingTime} or Opening`}
                         autoComplete='off'
                         disabled={isDisabled}
                         onChange={(event) => onChange({ due: 'text', when: event.target.value })}
                         slotProps={{ htmlInput: { 'aria-label': `${task.what} custom text` } }}
-                        sx={{ flex: 1, minWidth: 140, maxWidth: DUE_WIDTH }}
+                        sx={{ flex: 1, minWidth: TEXT_MIN_WIDTH, maxWidth: DUE_WIDTH }}
                     />
                 )}
             </Stack>
@@ -259,11 +270,17 @@ function StretchFields({
     return (
         <Stack spacing={1.5}>
             <FormControlLabel
+                disableTypography
                 control={<Switch checked={isOn} onChange={(event) => onToggle(event.target.checked)} />}
                 label={
-                    <Typography variant='body2'>
-                        <strong>{name}</strong>: {description}
-                    </Typography>
+                    <Stack component='span'>
+                        <Typography variant='body2' component='span' sx={{ fontWeight: 700 }}>
+                            {name}
+                        </Typography>
+                        <Typography variant='body2' component='span'>
+                            {description}
+                        </Typography>
+                    </Stack>
                 }
             />
             <Stack direction='row' spacing={2} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>

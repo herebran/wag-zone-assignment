@@ -123,7 +123,7 @@ export type TaskSettings =
 
 /**
  * What "Generate from schedule" goes by to work out a day (lib/rotation.ts): the pharmacy's lunch, its delivery, and
- * its wording for the tasks. The Settings tab calls it the autogeneration configuration. Times are 'HH:MM' on the
+ * its wording for the tasks. The Settings tab calls it "Board generation". Times are 'HH:MM' on the
  * 24-hour clock.
  */
 export interface AutogenerationSettings {

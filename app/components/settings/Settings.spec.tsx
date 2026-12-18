@@ -118,7 +118,7 @@ describe('Settings', () => {
             await user.click(await screen.findByRole('option', { name: time }));
         };
 
-        expect(['Closed for lunch', 'Reopens', 'Shift in charge starts at', 'Due time'].map(findValue)).toEqual([
+        expect(['Closes at', 'Reopens at', 'Delivery tech shift start', 'Delivery due time'].map(findValue)).toEqual([
             '1:30 PM',
             '2:00 PM',
             '12:00 PM',
@@ -126,9 +126,9 @@ describe('Settings', () => {
         ]);
 
         // A new start keeps lunch as long as it was, and the end is picked from the times after it.
-        await choose('Closed for lunch', '12:00 PM');
-        expect(findValue('Reopens')).toBe('12:30 PM');
-        await user.click(screen.getByRole('combobox', { name: 'Reopens' }));
+        await choose('Closes at', '12:00 PM');
+        expect(findValue('Reopens at')).toBe('12:30 PM');
+        await user.click(screen.getByRole('combobox', { name: 'Reopens at' }));
         const lunchEnds = (await screen.findAllByRole('option')).map((option) => option.textContent);
         expect(lunchEnds.slice(0, 2)).toEqual(['12:15 PM', '12:30 PM']);
         expect(lunchEnds.at(-1)).toBe('12:00 AM (midnight)');
@@ -136,13 +136,13 @@ describe('Settings', () => {
 
         // The delivery's times are whole hours. Another shift in charge leaves its due time where it was, unless
         // that shift starts after it.
-        await user.click(screen.getByRole('combobox', { name: 'Shift in charge starts at' }));
+        await user.click(screen.getByRole('combobox', { name: 'Delivery tech shift start' }));
         expect(await screen.findAllByRole('option')).toHaveLength(24);
         await user.click(screen.getByRole('option', { name: '5:00 PM' }));
-        expect(findValue('Due time')).toBe('9:00 PM');
-        await choose('Shift in charge starts at', '10:00 AM');
-        expect(findValue('Due time')).toBe('9:00 PM');
-        await choose('Due time', '1:00 PM');
+        expect(findValue('Delivery due time')).toBe('9:00 PM');
+        await choose('Delivery tech shift start', '10:00 AM');
+        expect(findValue('Delivery due time')).toBe('9:00 PM');
+        await choose('Delivery due time', '1:00 PM');
 
         expect(pharmacy.getState().settings.autogeneration).toMatchObject({
             hasLunch: true,
@@ -157,8 +157,8 @@ describe('Settings', () => {
         await user.click(screen.getByRole('switch', { name: /^Lunch closure/ }));
         await user.click(screen.getByRole('switch', { name: /^Delivery/ }));
         expect(pharmacy.getState().settings.autogeneration).toMatchObject({ hasLunch: false, hasDelivery: false });
-        expect(screen.getByRole('combobox', { name: 'Closed for lunch' })).toHaveAttribute('aria-disabled', 'true');
-        expect(screen.getByRole('combobox', { name: 'Due time' })).toHaveAttribute('aria-disabled', 'true');
+        expect(screen.getByRole('combobox', { name: 'Closes at' })).toHaveAttribute('aria-disabled', 'true');
+        expect(screen.getByRole('combobox', { name: 'Delivery due time' })).toHaveAttribute('aria-disabled', 'true');
         expect(screen.getByRole('combobox', { name: 'OOS/PFL' })).toHaveAttribute('aria-disabled', 'true');
         expect(screen.getByRole('combobox', { name: 'MQ' })).not.toHaveAttribute('aria-disabled');
     });
@@ -175,7 +175,7 @@ describe('Settings', () => {
             await user.click(findDue(name));
             await user.click(await screen.findByRole('option', { name: due }));
         };
-        const restore = screen.getByRole('button', { name: 'Restore defaults' });
+        const restore = screen.getByRole('button', { name: 'Reset to defaults' });
 
         // In the order of the sheet. A task that has a text of its own has it beside the list.
         const names = ['Exception counts', 'WCB/CMD', 'PCP', 'OOS/PFL', 'TPR', 'Deletes', 'MQ', 'MSC'];
@@ -183,17 +183,17 @@ describe('Settings', () => {
         expect(names.map((name) => dues.indexOf(findDue(name)))).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
         expect(dues.map((due) => due.textContent)).toEqual([
             'Delivery due time',
-            'Custom text',
+            'Custom',
             '1 hour before closing',
             'Delivery due time',
             '1 hour before closing',
             '1 hour before closing',
-            'Custom text',
-            'Custom text',
+            'Custom',
+            'Custom',
         ]);
         expect(within(tasks).getAllByRole('textbox')).toHaveLength(3);
         expect(['WCB/CMD', 'MQ', 'MSC'].map((name) => findText(name).value)).toEqual(['Morning', 'Opening', 'Opening']);
-        expect(findDue('MQ')).toHaveAccessibleDescription('Assigned to all openers');
+        expect(findDue('MQ')).toHaveAccessibleDescription('Assigned to: All openers');
         expect(restore).toBeDisabled();
 
         // Any task can be due before closing, or as a text says. Only a task of the delivery can be due with it.
@@ -204,7 +204,7 @@ describe('Settings', () => {
             '1 hour before closing',
             '2 hours before closing',
             '3 hours before closing',
-            'Custom text',
+            'Custom',
         ]);
         await user.click(screen.getByRole('option', { name: '2 hours before closing' }));
         await user.click(findDue('OOS/PFL'));
@@ -213,9 +213,12 @@ describe('Settings', () => {
 
         // The pharmacy's own text is typed beside the list. A task that had none starts with an empty one, which
         // writes nothing.
-        await choose('TPR', 'Custom text');
+        await choose('TPR', 'Custom');
         expect(findText('TPR')).toHaveValue('');
-        await choose('Deletes', 'Custom text');
+
+        // An empty text shows an example, with the hour the pharmacy closes.
+        expect(findText('TPR')).toHaveAttribute('placeholder', 'e.g., 10 PM or Opening');
+        await choose('Deletes', 'Custom');
         await user.type(findText('Deletes'), 'All day');
         await user.clear(findText('MSC'));
         await user.type(findText('MSC'), 'By 10 AM');
@@ -232,7 +235,7 @@ describe('Settings', () => {
         });
 
         // A task that has a text by default starts with it again, and one of the delivery can be due with it again.
-        await choose('MQ', 'Custom text');
+        await choose('MQ', 'Custom');
         expect(findText('MQ')).toHaveValue('Opening');
         await choose('OOS/PFL', 'Delivery due time');
         expect(findTasks()).toMatchObject({ MQ: { due: 'text', when: 'Opening' }, 'OOS/PFL': { due: 'delivery' } });
