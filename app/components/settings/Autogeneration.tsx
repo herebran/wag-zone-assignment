@@ -89,7 +89,7 @@ export default function Autogeneration() {
             />
             <StretchFields
                 name='Delivery'
-                description='Keep one technician off workflow to handle delivery until the due time.'
+                description='Keep one technician off regular workflow to handle delivery until the due time.'
                 isOn={autogeneration.hasDelivery}
                 startLabel='Delivery tech shift start'
                 endLabel='Delivery due time'
@@ -134,8 +134,8 @@ export default function Autogeneration() {
                 <Stack spacing={0.5}>
                     <FormLabel id={tasksLabelId}>Task due times</FormLabel>
                     <Typography variant='body2' color='textSecondary'>
-                        Appears in the "When" column under "Other notes and priorities." Times are calculated daily
-                        (e.g., 8 PM).
+                        Shown in the "When" column under "Other notes and priorities." Relative times adjust to each
+                        day's hours (e.g., 8 PM).
                     </Typography>
                 </Stack>
                 <Box
@@ -172,17 +172,17 @@ export default function Autogeneration() {
 }
 
 /**
- * Who can have the delivery, with its own times. Ticked: "Techs starting at or before 12:00 PM (and staying through
- * 4:00 PM) rotate." Without the box, someone in at the shift start has it even if they leave before it is due.
+ * Who can have the delivery, with its own times. Ticked: "Technicians starting at or before 12:00 PM (and staying
+ * through 4:00 PM) rotate." Without the box, someone in at the shift start has it even if they leave before it is due.
  */
 function describeDeliveryShifts(autogeneration: AutogenerationSettings, clockFormat: ClockFormat): string {
     const shiftStart = formatTime(autogeneration.deliveryStartTime, clockFormat);
     if (!autogeneration.canEarlierShiftsTakeDelivery) {
-        return `Only techs starting at ${shiftStart} are eligible.`;
+        return `Only technicians starting at ${shiftStart} are eligible.`;
     }
 
     const dueTime = formatTime(autogeneration.deliveryEndTime, clockFormat);
-    return `Techs starting at or before ${shiftStart} (and staying through ${dueTime}) rotate.`;
+    return `Technicians starting at or before ${shiftStart} (and staying through ${dueTime}) rotate.`;
 }
 
 interface TaskFieldsProps {

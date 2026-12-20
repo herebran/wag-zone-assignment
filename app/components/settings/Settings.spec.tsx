@@ -147,10 +147,10 @@ describe('Settings', () => {
         // Only those who start at the delivery's shift start have it, unless earlier shifts are let in too.
         const earlierShifts = screen.getByRole('checkbox', { name: /^Include earlier shifts/ });
         expect(earlierShifts).not.toBeChecked();
-        expect(screen.getByText('Only techs starting at 10:00 AM are eligible.')).toBeInTheDocument();
+        expect(screen.getByText('Only technicians starting at 10:00 AM are eligible.')).toBeInTheDocument();
         await user.click(earlierShifts);
         expect(
-            screen.getByText('Techs starting at or before 10:00 AM (and staying through 1:00 PM) rotate.')
+            screen.getByText('Technicians starting at or before 10:00 AM (and staying through 1:00 PM) rotate.')
         ).toBeInTheDocument();
 
         expect(pharmacy.getState().settings.autogeneration).toMatchObject({
