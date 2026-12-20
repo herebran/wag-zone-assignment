@@ -124,7 +124,7 @@ export default function Autogeneration() {
                                 component='span'
                                 color={autogeneration.hasDelivery ? 'textSecondary' : 'textDisabled'}
                             >
-                                Technicians in by the shift start and still in at the due time take turns.
+                                {describeDeliveryShifts(autogeneration, clockFormat)}
                             </Typography>
                         </Stack>
                     }
@@ -169,6 +169,20 @@ export default function Autogeneration() {
             </Button>
         </Stack>
     );
+}
+
+/**
+ * Who can have the delivery, with its own times. Ticked: "Techs starting at or before 12:00 PM (and staying through
+ * 4:00 PM) rotate." Without the box, someone in at the shift start has it even if they leave before it is due.
+ */
+function describeDeliveryShifts(autogeneration: AutogenerationSettings, clockFormat: ClockFormat): string {
+    const shiftStart = formatTime(autogeneration.deliveryStartTime, clockFormat);
+    if (!autogeneration.canEarlierShiftsTakeDelivery) {
+        return `Only techs starting at ${shiftStart} are eligible.`;
+    }
+
+    const dueTime = formatTime(autogeneration.deliveryEndTime, clockFormat);
+    return `Techs starting at or before ${shiftStart} (and staying through ${dueTime}) rotate.`;
 }
 
 interface TaskFieldsProps {
