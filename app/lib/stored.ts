@@ -226,6 +226,7 @@ const autogenerationSchema: z.ZodType<AutogenerationSettings> = createRecordSche
     hasDelivery: z.boolean().catch(DEFAULT_AUTOGENERATION.hasDelivery),
     deliveryStartTime: createTimeSchema(DEFAULT_AUTOGENERATION.deliveryStartTime),
     deliveryEndTime: createTimeSchema(DEFAULT_AUTOGENERATION.deliveryEndTime),
+    canEarlierShiftsTakeDelivery: z.boolean().catch(DEFAULT_AUTOGENERATION.canEarlierShiftsTakeDelivery),
     tasks: createRecordSchema({
         'Exception counts': createTaskSchema('Exception counts'),
         'WCB/CMD': createTaskSchema('WCB/CMD'),

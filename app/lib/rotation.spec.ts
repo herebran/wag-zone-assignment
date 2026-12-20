@@ -548,6 +548,50 @@ describe('rotation', () => {
         );
     });
 
+    it('gives the delivery in turn to anyone in by its shift start and until it is due, where the settings say so', () => {
+        const earlier = configure({ canEarlierShiftsTakeDelivery: true });
+        const findDelivery = (shifts: readonly WorkShift[], options: RotationOptions, boardDate: string) =>
+            findTask(plan(shifts, { ...options, boardDate }), 'OOS/PFL')?.technicianIds;
+        const days = ['2026-11-12', '2026-11-13', '2026-11-14', '2026-11-15', '2026-11-16'];
+
+        // 1 to 5 are in by noon and until 4:00, and each has it one day. 6 comes in at 2:00, 7 at 12:30, and 8
+        // leaves at 1:00, before it is due: none of those has it. Without the setting, 5 has it every day.
+        const longer = [...WEEKDAY, createShift(7, '12:30', '21:00'), createShift(8, '09:00', '13:00')];
+        expect(days.map((day) => findDelivery(longer, earlier, day))).toEqual([[3], [4], [5], [1], [2]]);
+        expect(days.map((day) => findDelivery(WEEKDAY, OPTIONS, day))).toEqual([[5], [5], [5], [5], [5]]);
+
+        // An opener who has it is in the zones until noon, and back when it is due.
+        const opener = plan(WEEKDAY, { ...earlier, boardDate: '2026-11-15' });
+        expect(findTask(opener, 'OOS/PFL')).toMatchObject({ when: '4 PM', technicianIds: [1] });
+        expect(listSlotTimes(opener).slice(1, 4)).toEqual(['10:00-12:00', '12:00-14:00', '14:00-17:00']);
+        expect(opener.timeSlots.slice(1, 4).map((slot) => listPeople(slot).includes(1))).toEqual([true, false, true]);
+
+        // The other opener has MSC, as the one with the delivery has its tasks already.
+        expect(findTask(opener, 'MSC')?.technicianIds).toEqual([2]);
+    });
+
+    it('gives the delivery to someone in before its shift starts on a day nobody starts then, where the settings say so', () => {
+        const earlier = configure({ canEarlierShiftsTakeDelivery: true });
+        const weekend = plan(WEEKEND, earlier);
+        expect(findTask(weekend, 'OOS/PFL')).toMatchObject({ when: '4 PM', technicianIds: [3] });
+        expect(listSlotTimes(weekend)).toEqual(['09:00-12:00', '12:00-14:00', '14:00-16:00', '16:00-18:00']);
+        expect(weekend.timeSlots.map(listPeople)).toEqual([
+            [1, 2, 3],
+            [1, 2],
+            [1, 2],
+            [1, 2, 3],
+        ]);
+
+        // Where nobody in by noon is still in when it is due, whoever starts at noon has it, as without the setting.
+        const short = [
+            createShift(1, '08:45', '15:00'),
+            createShift(2, '08:45', '15:00'),
+            createShift(3, '12:00', '15:00'),
+        ];
+        expect(findTask(plan(short, earlier), 'OOS/PFL')).toMatchObject({ when: '3 PM', technicianIds: [3] });
+        expect(plan(short, earlier)).toEqual(plan(short));
+    });
+
     it("writes a task's when as the pharmacy's own text, where its settings have one", () => {
         const tasks = {
             ...AUTOGENERATION.tasks,

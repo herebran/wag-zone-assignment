@@ -28,6 +28,7 @@ export const DEFAULT_SETTINGS: Settings = {
         hasDelivery: true,
         deliveryStartTime: '12:00',
         deliveryEndTime: '16:00',
+        canEarlierShiftsTakeDelivery: false,
         tasks: {
             'Exception counts': { due: 'delivery' },
             'WCB/CMD': { due: 'text', when: 'Morning' },

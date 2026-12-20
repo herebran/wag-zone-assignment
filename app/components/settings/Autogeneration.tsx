@@ -1,11 +1,12 @@
 /**
  * What "Generate from schedule" goes by to work out a day: when the pharmacy closes for lunch, which shift is in charge
- * of its delivery and when that is due, and when each task it gives out is due. A change counts for the boards
- * generated after it. A board already generated stays as it is.
+ * of its delivery and when that is due, whether an earlier shift can have it, and when each task it gives out is due.
+ * A change counts for the boards generated after it. A board already generated stays as it is.
  */
 import {
     Box,
     Button,
+    Checkbox,
     FormControlLabel,
     FormHelperText,
     FormLabel,
@@ -17,7 +18,7 @@ import {
 } from '@mui/material';
 import { IconRestore } from '@tabler/icons-react';
 import { useSnackbar } from 'notistack';
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import usePharmacy from '@/hooks/usePharmacy';
 import usePharmacyState from '@/hooks/usePharmacyState';
 import { STANDARD_NOTES } from '@/lib/board';
@@ -99,7 +100,36 @@ export default function Autogeneration() {
                 clockFormat={clockFormat}
                 onToggle={(hasDelivery) => change({ hasDelivery })}
                 onChange={(deliveryStartTime, deliveryEndTime) => change({ deliveryStartTime, deliveryEndTime })}
-            />
+            >
+                <FormControlLabel
+                    disableTypography
+                    disabled={!autogeneration.hasDelivery}
+                    control={
+                        <Checkbox
+                            checked={autogeneration.canEarlierShiftsTakeDelivery}
+                            onChange={(event) => change({ canEarlierShiftsTakeDelivery: event.target.checked })}
+                        />
+                    }
+                    label={
+                        <Stack component='span'>
+                            <Typography
+                                variant='body2'
+                                component='span'
+                                color={autogeneration.hasDelivery ? 'textPrimary' : 'textDisabled'}
+                            >
+                                Include earlier shifts
+                            </Typography>
+                            <Typography
+                                variant='body2'
+                                component='span'
+                                color={autogeneration.hasDelivery ? 'textSecondary' : 'textDisabled'}
+                            >
+                                Technicians in by the shift start and still in at the due time take turns.
+                            </Typography>
+                        </Stack>
+                    }
+                />
+            </StretchFields>
             <Stack spacing={1.5}>
                 <Stack spacing={0.5}>
                     <FormLabel id={tasksLabelId}>Task due times</FormLabel>
@@ -234,6 +264,9 @@ interface StretchFieldsProps {
     clockFormat: ClockFormat;
     onToggle: (isOn: boolean) => void;
     onChange: (startTime: string, endTime: string) => void;
+
+    /** More choices about it, under its times. */
+    children?: ReactNode;
 }
 
 /**
@@ -253,6 +286,7 @@ function StretchFields({
     clockFormat,
     onToggle,
     onChange,
+    children,
 }: StretchFieldsProps) {
     const startMinutes = readMinutes(startTime);
     const endMinutes = readMinutes(endTime);
@@ -316,6 +350,7 @@ function StretchFields({
                     ))}
                 </TextField>
             </Stack>
+            {children}
         </Stack>
     );
 }

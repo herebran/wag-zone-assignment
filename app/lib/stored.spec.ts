@@ -121,6 +121,7 @@ describe('stored', () => {
             hasDelivery: false,
             deliveryStartTime: '10:00',
             deliveryEndTime: '13:00',
+            canEarlierShiftsTakeDelivery: true,
             tasks: {
                 ...defaults.tasks,
                 MQ: { due: 'text', when: 'By 10 AM' },
@@ -134,8 +135,14 @@ describe('stored', () => {
             autogeneration
         );
 
-        // Settings saved before there was one.
+        // Settings saved before there was one, and one saved before an earlier shift could have the delivery.
         expect(readSettings({ hasNotes: false }).autogeneration).toEqual(defaults);
+        const { canEarlierShiftsTakeDelivery, ...savedBefore } = autogeneration;
+        expect(canEarlierShiftsTakeDelivery).toBe(true);
+        expect(readSettings({ autogeneration: savedBefore }).autogeneration).toEqual({
+            ...autogeneration,
+            canEarlierShiftsTakeDelivery: false,
+        });
 
         // A task was first saved as a text alone, then as a text that could be automatic. An empty or an automatic
         // one got the time the task was due, which is its default now. Any other is the pharmacy's own text.
@@ -169,6 +176,7 @@ describe('stored', () => {
                 lunchEndTime: '13:30',
                 deliveryStartTime: 'noon',
                 deliveryEndTime: '18:00',
+                canEarlierShiftsTakeDelivery: 'yes',
                 tasks: {
                     MQ: { when: 7 },
                     PCP: 'All day',

@@ -144,6 +144,11 @@ describe('Settings', () => {
         expect(findValue('Delivery due time')).toBe('9:00 PM');
         await choose('Delivery due time', '1:00 PM');
 
+        // Only those who start at the delivery's shift start have it, unless earlier shifts are let in too.
+        const earlierShifts = screen.getByRole('checkbox', { name: /^Include earlier shifts/ });
+        expect(earlierShifts).not.toBeChecked();
+        await user.click(earlierShifts);
+
         expect(pharmacy.getState().settings.autogeneration).toMatchObject({
             hasLunch: true,
             lunchStartTime: '12:00',
@@ -151,6 +156,7 @@ describe('Settings', () => {
             hasDelivery: true,
             deliveryStartTime: '10:00',
             deliveryEndTime: '13:00',
+            canEarlierShiftsTakeDelivery: true,
         });
 
         // A pharmacy with no lunch, or with nobody in charge of a delivery, turns them off, and their times grey out.
@@ -159,6 +165,7 @@ describe('Settings', () => {
         expect(pharmacy.getState().settings.autogeneration).toMatchObject({ hasLunch: false, hasDelivery: false });
         expect(screen.getByRole('combobox', { name: 'Closes at' })).toHaveAttribute('aria-disabled', 'true');
         expect(screen.getByRole('combobox', { name: 'Delivery due time' })).toHaveAttribute('aria-disabled', 'true');
+        expect(screen.getByRole('checkbox', { name: /^Include earlier shifts/ })).toBeDisabled();
         expect(screen.getByRole('combobox', { name: 'OOS/PFL' })).toHaveAttribute('aria-disabled', 'true');
         expect(screen.getByRole('combobox', { name: 'MQ' })).not.toHaveAttribute('aria-disabled');
     });

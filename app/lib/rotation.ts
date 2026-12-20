@@ -10,7 +10,8 @@
  *   of lunch.
  * - The stations are filled in the order of their priority, as far as the technicians go round.
  * - Everyone moves from one slot to the next, so nobody spends the day at one station.
- * - Whoever has the delivery stays out of the zones until it is due.
+ * - Whoever has the delivery stays out of the zones until it is due: one of those who come in when its shift starts, or
+ *   of those in by then, as the pharmacy's settings say.
  *
  * When lunch is, which shift has the delivery and when it is due, and what is written for each task, are the pharmacy's
  * own: its settings' autogeneration configuration.
@@ -138,7 +139,7 @@ interface Team {
     /** Whoever has the delivery, for as long as they have it. Undefined on a day nobody has it. */
     delivery: Attendance | undefined;
 
-    /** When each technician is in the zones: their attendance, which starts after the delivery for whoever has it. */
+    /** When each technician is in the zones: their attendance, less the delivery for whoever has it. */
     zoneTimes: readonly Attendance[];
 }
 
@@ -211,9 +212,9 @@ const LAST_RESORT_COST = 1_000_000;
 const EXTRA_ROW_COST = 100_000_000;
 
 /**
- * One of those on the shift in charge of the delivery has it. They are back in the zones when it is due, or an hour
- * sooner on a day when someone else comes in or leaves then and a time slot starts with it: at 4 PM, or at 3 PM, for
- * the owner's pharmacy.
+ * One of those on the shift in charge of the delivery has it, or of those in by then where the pharmacy's settings let
+ * an earlier shift have it. They are back in the zones when it is due, or an hour sooner on a day when someone else
+ * comes in or leaves then and a time slot starts with it: at 4 PM, or at 3 PM, for the owner's pharmacy.
  */
 const DELIVERY_EARLY_MINUTES = 60;
 
@@ -318,8 +319,12 @@ export function planRotation(shifts: readonly WorkShift[], options: RotationOpti
         return null;
     }
 
+    const turns = listTurns(attendances, options.boardDate);
     const delivery = findDelivery(times.delivery, slotEdges);
-    const { team, slots } = planDay(openStretches, listTurns(attendances, options.boardDate), attendances, delivery);
+    const earlierDeliveryIds = listEarlierDeliveryTechnicians(shifts, times.delivery, options.autogeneration);
+    const deliveryShift =
+        delivery && findDeliveryShift(turns, attendances, delivery, earlierDeliveryIds, options.boardDate);
+    const { team, slots } = planDay(openStretches, turns, attendances, delivery, deliveryShift);
 
     return {
         timeSlots: fillSlots(slots, team, times.lunch),
@@ -342,6 +347,26 @@ function readDayTimes(autogeneration: AutogenerationSettings): DayTimes {
         lunch: autogeneration.hasLunch && lunch.end > lunch.start ? lunch : undefined,
         delivery: autogeneration.hasDelivery && delivery.end > delivery.start ? delivery : undefined,
     };
+}
+
+/**
+ * Who can have the delivery where the pharmacy's settings let an earlier shift have it: those in by the time its shift
+ * starts and still in when it is due. Their shifts' own times count, so someone in at 12:30 cannot have a delivery from
+ * noon, though the board may count them from noon. Empty when the settings do not let them, or nobody is.
+ */
+function listEarlierDeliveryTechnicians(
+    shifts: readonly WorkShift[],
+    delivery: Span | undefined,
+    autogeneration: AutogenerationSettings
+): Set<number> {
+    if (!delivery || !autogeneration.canEarlierShiftsTakeDelivery) {
+        return new Set();
+    }
+
+    const isInForDelivery = (shift: WorkShift) =>
+        readMinutes(shift.startTime) <= delivery.start && readMinutes(shift.endTime) >= delivery.end;
+
+    return new Set(shifts.filter(isInForDelivery).map((shift) => shift.technicianId));
 }
 
 /**
@@ -474,15 +499,33 @@ function isOverlapping(span: Span, other: Span): boolean {
 }
 
 /**
- * The shift of whoever has the delivery: the first in turn of those who start when it does. Undefined when nobody
- * does.
+ * The shift of whoever has the delivery. Undefined when nobody can have it.
+ *
+ * @param technicianIds the day's turns. The first in turn of those who start when the delivery does has it.
+ * @param earlierTechnicianIds those in by the time the delivery starts who can have it, where the settings say so.
+ * Where there are any, they take it in turns of their own, one day each.
  */
 function findDeliveryShift(
     technicianIds: readonly number[],
     attendances: readonly Attendance[],
-    deliveryStart: number
+    delivery: Span,
+    earlierTechnicianIds: ReadonlySet<number>,
+    boardDate: string
 ): Attendance | undefined {
-    const shifts = attendances.filter((attendance) => attendance.start === deliveryStart);
+    // Each one's own turn, so that it does not fall most days to whoever comes after those who cannot have it.
+    const earlierShifts = attendances.filter(
+        (attendance) =>
+            earlierTechnicianIds.has(attendance.technicianId) &&
+            attendance.start <= delivery.start &&
+            attendance.end > delivery.start
+    );
+    if (earlierShifts.length > 0) {
+        const [firstInTurn] = listTurns(earlierShifts, boardDate);
+
+        return earlierShifts.find((attendance) => attendance.technicianId === firstInTurn);
+    }
+
+    const shifts = attendances.filter((attendance) => attendance.start === delivery.start);
     const technicianId = technicianIds.find((id) => shifts.some((attendance) => attendance.technicianId === id));
 
     return shifts.find((attendance) => attendance.technicianId === technicianId);
@@ -497,20 +540,26 @@ function planDay(
     openStretches: readonly Span[],
     technicianIds: readonly number[],
     attendances: readonly Attendance[],
-    delivery: Span | undefined
+    delivery: Span | undefined,
+    deliveryShift: Attendance | undefined
 ): DayPlan {
-    const deliveryShift = delivery && findDeliveryShift(technicianIds, attendances, delivery.start);
     if (!delivery || !deliveryShift) {
         const team: Team = { technicianIds, attendances, delivery: undefined, zoneTimes: attendances };
 
         return { team, slots: planSlots(openStretches, team, undefined, delivery?.start)?.slots ?? openStretches };
     }
 
+    // Whoever has the delivery leaves the zones when it starts. Someone who came in earlier is in the zones before.
     const createTeam = (deliveryEnd: number): Team => {
-        const ownDelivery = { ...deliveryShift, end: Math.min(deliveryEnd, deliveryShift.end) };
+        const ownDelivery = { ...deliveryShift, start: delivery.start, end: Math.min(deliveryEnd, deliveryShift.end) };
         const zoneTimes = attendances
-            .map((attendance) =>
-                attendance === deliveryShift ? { ...attendance, start: ownDelivery.end } : attendance
+            .flatMap((attendance) =>
+                attendance === deliveryShift
+                    ? [
+                          { ...attendance, end: ownDelivery.start },
+                          { ...attendance, start: ownDelivery.end },
+                      ]
+                    : [attendance]
             )
             .filter((time) => time.end > time.start);
 

@@ -140,6 +140,12 @@ export interface AutogenerationSettings {
 
     /** When the delivery is due. */
     deliveryEndTime: string;
+
+    /**
+     * Whether someone in before that shift starts, and still in when the delivery is due, can have it too: a morning
+     * technician in place of the one who comes in at noon.
+     */
+    canEarlierShiftsTakeDelivery: boolean;
     tasks: Readonly<Record<TaskName, TaskSettings>>;
 }
 
