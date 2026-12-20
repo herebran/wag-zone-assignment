@@ -10,17 +10,29 @@ import {
     type WorkShift,
 } from '@/lib/rotation';
 import { DEFAULT_SETTINGS } from '@/lib/settings';
-import { findClosingMinutes } from '@/lib/times';
+import { findClosingMinutes, findOpeningMinutes } from '@/lib/times';
 import { ZONES } from '@/lib/zones';
 
 const AUTOGENERATION = DEFAULT_SETTINGS.autogeneration;
 
-/** The pharmacy closes at 10:00 PM by its settings, an hour after the weekday's last technician leaves. */
+/**
+ * The pharmacy is open from 8:00 AM to 10:00 PM by its settings: from before the weekday's first technician is in to an
+ * hour after the last one leaves.
+ */
 const OPTIONS: RotationOptions = {
     boardDate: '2026-11-12',
     clockFormat: '12-hour',
     autogeneration: AUTOGENERATION,
+    openingMinutes: findOpeningMinutes(DEFAULT_SETTINGS),
     closingMinutes: findClosingMinutes(DEFAULT_SETTINGS),
+};
+
+/** A 24-hour pharmacy. */
+const ALL_DAY_SETTINGS = { ...DEFAULT_SETTINGS, isOpenAllDay: true };
+const ALL_DAY_OPTIONS: RotationOptions = {
+    ...OPTIONS,
+    openingMinutes: findOpeningMinutes(ALL_DAY_SETTINGS),
+    closingMinutes: findClosingMinutes(ALL_DAY_SETTINGS),
 };
 
 function createShift(technicianId: number, startTime: string, endTime: string): WorkShift {
@@ -114,25 +126,50 @@ function listRepeats(rotation: Rotation): string[] {
 
 describe('rotation', () => {
     it('opens the day at the hour after the first technician comes in, and closes it when the last one leaves', () => {
-        expect(findDayHours(WEEKDAY, AUTOGENERATION)).toEqual({ openTime: '09:00', closeTime: '21:00' });
-        expect(findDayHours([createShift(1, '09:45', '18:00')], AUTOGENERATION)).toEqual({
+        expect(findDayHours(WEEKDAY, OPTIONS)).toEqual({ openTime: '09:00', closeTime: '21:00' });
+        expect(findDayHours([createShift(1, '09:45', '18:00')], OPTIONS)).toEqual({
             openTime: '10:00',
             closeTime: '18:00',
         });
-        expect(findDayHours([createShift(1, '08:30', '17:15')], AUTOGENERATION)).toEqual({
+        expect(findDayHours([createShift(1, '08:30', '17:15')], OPTIONS)).toEqual({
             openTime: '09:00',
             closeTime: '17:00',
         });
-        expect(findDayHours([createShift(1, '09:00', '13:00')], AUTOGENERATION)).toEqual({
+        expect(findDayHours([createShift(1, '09:00', '13:00')], OPTIONS)).toEqual({
             openTime: '09:00',
             closeTime: '13:00',
         });
     });
 
     it('makes no day of no shifts, nor of less than an hour', () => {
-        expect(findDayHours([], AUTOGENERATION)).toBeNull();
+        expect(findDayHours([], OPTIONS)).toBeNull();
         expect(planRotation([], OPTIONS)).toBeNull();
         expect(planRotation([createShift(1, '09:15', '09:45')], OPTIONS)).toBeNull();
+    });
+
+    it("keeps the day within the pharmacy's opening hours, whoever is in sooner or later", () => {
+        const nineToNine: RotationOptions = { ...OPTIONS, openingMinutes: 9 * 60, closingMinutes: 21 * 60 };
+        const longer = [createShift(7, '07:30', '15:30'), ...WEEKDAY, createShift(8, '15:00', '23:00')];
+        const rotation = plan(longer, nineToNine);
+        const slotTimes = listSlotTimes(rotation);
+
+        // 7 is in from 7:30 and 8 until 11:00 PM, and the board still runs from 9:00 to 9:00. 7 opens with 1 and 2.
+        expect(findDayHours(longer, nineToNine)).toEqual({ openTime: '09:00', closeTime: '21:00' });
+        expect(slotTimes[0]).toMatch(/^09:00-/);
+        expect(slotTimes.at(-1)).toMatch(/-21:00$/);
+        expect(listPeople(rotation.timeSlots[0])).toContain(7);
+        expect(findTask(rotation, 'MQ')?.technicianIds.toSorted((a, b) => a - b)).toEqual([1, 2, 7]);
+
+        // A day whose first technician comes in after the pharmacy opens starts with them.
+        expect(findDayHours([createShift(1, '09:45', '18:00')], nineToNine)).toEqual({
+            openTime: '10:00',
+            closeTime: '18:00',
+        });
+
+        // Nobody in while the pharmacy is open: no day.
+        expect(
+            planRotation([createShift(1, '06:00', '08:30'), createShift(2, '21:00', '23:00')], nineToNine)
+        ).toBeNull();
     });
 
     it('ends a time slot where someone comes in or leaves, though not for everyone who does', () => {
@@ -387,7 +424,8 @@ describe('rotation', () => {
 
     it('keeps the day to the eight rows of the sheet where three-hour slots can', () => {
         // Open for 22 hours: eleven slots of two hours, were the sheet that long.
-        const { timeSlots } = plan([createShift(1, '00:00', '22:00'), createShift(2, '00:00', '22:00')]);
+        const shifts = [createShift(1, '00:00', '22:00'), createShift(2, '00:00', '22:00')];
+        const { timeSlots } = plan(shifts, ALL_DAY_OPTIONS);
 
         expect(timeSlots).toHaveLength(8);
         expect(timeSlots[0]).toMatchObject({ startTime: '00:00', endTime: '02:00' });
@@ -451,8 +489,8 @@ describe('rotation', () => {
 
         // An hour that lunch leaves too little of is a day only where there is no lunch.
         const overLunch = [createShift(1, '13:00', '14:00')];
-        expect(findDayHours(overLunch, AUTOGENERATION)).toBeNull();
-        expect(findDayHours(overLunch, open.autogeneration)).toEqual({ openTime: '13:00', closeTime: '14:00' });
+        expect(findDayHours(overLunch, OPTIONS)).toBeNull();
+        expect(findDayHours(overLunch, open)).toEqual({ openTime: '13:00', closeTime: '14:00' });
     });
 
     it("gives the delivery to one of those on the shift the pharmacy's settings put in charge of it", () => {
@@ -696,7 +734,7 @@ describe('rotation', () => {
     it('goes past eight rows for a day too long for them', () => {
         // Open all day and night: nine slots at the least, none of them longer than three hours.
         const shifts = [createShift(1, '00:00', '24:00'), createShift(2, '00:00', '24:00')];
-        const filled = fillBoardFromShifts(createBlankBoard(), shifts, OPTIONS);
+        const filled = fillBoardFromShifts(createBlankBoard(), shifts, ALL_DAY_OPTIONS);
 
         expect(filled.timeSlots).toHaveLength(9);
         expect(filled.timeSlots[0]).toMatchObject({ startTime: '00:00', endTime: '02:00' });

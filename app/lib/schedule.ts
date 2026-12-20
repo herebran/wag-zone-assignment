@@ -2,6 +2,7 @@
  * The week's schedule, read from the report Employee Self Service prints: the weekly schedule's "Summary", saved as a
  * PDF. The report is one table: names down the left, a column for each of the week's seven days, and each row's hours
  * at the right. Its rows come in groups (Front End, Leadership, Technician, Pharmacist). Only the technicians are read.
+ * Someone is in a group for one shift of its work, and their row there holds their whole week, cashier shifts too.
  *
  * A PDF holds no table, only pieces of text and where each one sits on its page (schedulePdf.ts reads those). So the
  * table is found by position: the seven dates at its top give the columns, and the hours at the right give the rows.
@@ -45,6 +46,9 @@ export interface Shift {
 
     /** True when the report names another pharmacy under the shift. The technician works there that day. */
     isElsewhere: boolean;
+
+    /** True when the shift's code is not the pharmacy's (PHARMACY_CODES): a cashier shift (CA), say. */
+    isOtherJob: boolean;
 }
 
 export interface ScheduleDay {
@@ -79,6 +83,12 @@ const TIME_RANGE = /(\d{1,2}):(\d{2})([ap])\s*-\s*(\d{1,2}):(\d{2})([ap])\s*\(([
 
 /** The letter the report puts after a meal's times. */
 const MEAL_CODE = 'm';
+
+/**
+ * The codes of a technician's work at the pharmacy: a technician's (TK) and the pharmacy cashier's (PC). Other codes in
+ * the Technician table are other jobs: a cashier's (CA), or the ad tags (AD).
+ */
+const PHARMACY_CODES: readonly string[] = ['TK', 'PC'];
 
 /** A row's hours, in the table's last column: "38:45". */
 const HOURS = /^(\d{1,3}):(\d{2})$/;
@@ -142,6 +152,9 @@ interface CellShift {
     startTime: string;
     endTime: string;
     isElsewhere: boolean;
+
+    /** The job's letters after the times, in capitals: "TK". */
+    code: string;
 
     /** The shift's length without its meal, which is what the report counts in a row's hours. */
     paidMinutes: number;
@@ -210,9 +223,14 @@ export function readWeeklySchedule(texts: readonly PageText[], today: Date): Wee
         if (names) {
             const technician = { ...names, hasMatchingHours: hasMatchingHours(row) };
             technicians.push(technician);
+
+            // Someone with no shift of the pharmacy's codes is in the table for work they do not name, so the codes
+            // tell nothing apart and every shift counts.
+            const hasPharmacyCode = row.shiftsByDay.flat().some((shift) => PHARMACY_CODES.includes(shift.code));
             row.shiftsByDay.forEach((shifts, dayIndex) => {
-                for (const { startTime, endTime, isElsewhere } of shifts) {
-                    days[dayIndex].shifts.push({ technician, startTime, endTime, isElsewhere });
+                for (const { startTime, endTime, isElsewhere, code } of shifts) {
+                    const isOtherJob = hasPharmacyCode && !PHARMACY_CODES.includes(code);
+                    days[dayIndex].shifts.push({ technician, startTime, endTime, isElsewhere, isOtherJob });
                 }
             });
         }
@@ -408,6 +426,7 @@ function readCells(lines: readonly TextLine[]): { shift: CellShift; middle: numb
                 startTime: findTimeAt(startMinutes),
                 endTime: findTimeAt(isPastMidnight ? MINUTES_PER_DAY : endMinutes),
                 isElsewhere: false,
+                code: code.toUpperCase(),
                 paidMinutes: lengthMinutes,
             };
             cells.push({ shift, firstLine, lastLine });

@@ -29,9 +29,10 @@ import usePharmacy from '@/hooks/usePharmacy';
 import usePharmacyState from '@/hooks/usePharmacyState';
 import { formatBoardDate } from '@/lib/dates';
 import type { ClockFormat, Technician } from '@/lib/records';
+import type { DayOptions } from '@/lib/rotation';
 import { readWeeklySchedule, ScheduleError, type ScheduledTechnician, type WeeklySchedule } from '@/lib/schedule';
 import { listScheduledOn, matchRoster, summarizeDay, type DaySummary } from '@/lib/scheduleImport';
-import { formatTimeRange } from '@/lib/times';
+import { findClosingMinutes, findOpeningMinutes, formatTimeRange } from '@/lib/times';
 import { formatCount, formatList } from '@/lib/words';
 import { findZone } from '@/lib/zones';
 import type { ScheduleImport } from '@/state/pharmacy';
@@ -159,10 +160,14 @@ function ScheduleChoice({ schedule, onChooseFile, onClose }: ScheduleChoiceProps
     const technicians = usePharmacyState((state) => state.technicians);
     const savedBoardDates = usePharmacyState((state) => state.savedBoardDates);
     const boardDate = usePharmacyState((state) => state.boardDate);
-    const clockFormat = usePharmacyState((state) => state.settings.clockFormat);
-    const autogeneration = usePharmacyState((state) => state.settings.autogeneration);
+    const settings = usePharmacyState((state) => state.settings);
     const listId = useId();
-    const days = schedule.days.map((day) => summarizeDay(day, autogeneration));
+    const dayOptions: DayOptions = {
+        autogeneration: settings.autogeneration,
+        openingMinutes: findOpeningMinutes(settings),
+        closingMinutes: findClosingMinutes(settings),
+    };
+    const days = schedule.days.map((day) => summarizeDay(day, dayOptions));
 
     // Start with the days that have no board yet, so nothing is replaced unless it is asked for.
     const [chosenDates, setChosenDates] = useState(() =>
@@ -240,7 +245,7 @@ function ScheduleChoice({ schedule, onChooseFile, onClose }: ScheduleChoiceProps
                                         <ListItemText
                                             id={labelId}
                                             primary={formatBoardDate(day.date)}
-                                            secondary={describeDay(day, clockFormat)}
+                                            secondary={describeDay(day, settings.clockFormat)}
                                         />
                                     </ListItemButton>
                                 </ListItem>
@@ -297,7 +302,7 @@ function ScheduleChoice({ schedule, onChooseFile, onClose }: ScheduleChoiceProps
 }
 
 /**
- * A day in a line: "9 AM - 9 PM, 6 technicians, 1 at another pharmacy".
+ * A day in a line: "9 AM - 9 PM, 6 technicians, 1 at another pharmacy, 1 on another job".
  */
 function describeDay(day: DaySummary, clockFormat: ClockFormat): string {
     const parts = day.hours
@@ -308,6 +313,9 @@ function describeDay(day: DaySummary, clockFormat: ClockFormat): string {
         : ['No technicians scheduled'];
     if (day.elsewhereCount > 0) {
         parts.push(`${day.elsewhereCount} at another pharmacy`);
+    }
+    if (day.otherJobCount > 0) {
+        parts.push(`${day.otherJobCount} on another job`);
     }
 
     return parts.join(', ');

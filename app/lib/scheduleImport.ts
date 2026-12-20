@@ -2,9 +2,9 @@
  * What a week's schedule (lib/schedule.ts) means for the pharmacy's own data: who on the schedule is who on the
  * roster, who the roster lacks, and each day's shifts as the rotation takes them (lib/rotation.ts).
  */
-import type { AutogenerationSettings, Technician } from '@/lib/records';
-import { findDayHours, type DayHours, type WorkShift } from '@/lib/rotation';
-import type { ScheduleDay, ScheduledTechnician, WeeklySchedule } from '@/lib/schedule';
+import type { Technician } from '@/lib/records';
+import { findDayHours, type DayHours, type DayOptions, type WorkShift } from '@/lib/rotation';
+import type { ScheduleDay, ScheduledTechnician, Shift, WeeklySchedule } from '@/lib/schedule';
 
 /**
  * A day of the schedule in short: its hours, and how many technicians are in.
@@ -13,12 +13,15 @@ export interface DaySummary {
     /** 'YYYY-MM-DD'. */
     date: string;
 
-    /** The hours the pharmacy is open. Null when nobody is in for as long as a time slot. */
+    /** The hours the board runs. Null when nobody is in for as long as a time slot. */
     hours: DayHours | null;
     technicianCount: number;
 
     /** How many more are at another pharmacy that day. They are left off the board. */
     elsewhereCount: number;
+
+    /** How many more work another job that day, a cashier's say. They are left off the board too. */
+    otherJobCount: number;
 }
 
 /**
@@ -35,17 +38,25 @@ export interface RosterMatch {
     isSameName: boolean;
 }
 
-export function summarizeDay(day: ScheduleDay, autogeneration: AutogenerationSettings): DaySummary {
-    const shiftsHere = day.shifts.filter((shift) => !shift.isElsewhere);
-    const peopleHere = new Set(shiftsHere.map((shift) => shift.technician));
-    const peopleElsewhere = new Set(day.shifts.filter((shift) => shift.isElsewhere).map((shift) => shift.technician));
+export function summarizeDay(day: ScheduleDay, options: DayOptions): DaySummary {
+    const shiftsHere = day.shifts.filter(isWorkedHere);
+    const countPeople = (isCounted: (shift: Shift) => boolean) =>
+        new Set(day.shifts.filter(isCounted).map((shift) => shift.technician)).size;
 
     return {
         date: day.date,
-        hours: findDayHours(shiftsHere, autogeneration),
-        technicianCount: peopleHere.size,
-        elsewhereCount: peopleElsewhere.size,
+        hours: findDayHours(shiftsHere, options),
+        technicianCount: countPeople(isWorkedHere),
+        elsewhereCount: countPeople((shift) => shift.isElsewhere),
+        otherJobCount: countPeople((shift) => shift.isOtherJob && !shift.isElsewhere),
     };
+}
+
+/**
+ * Whether a shift is on the board: worked at this pharmacy, at its own work.
+ */
+function isWorkedHere(shift: Shift): boolean {
+    return !shift.isElsewhere && !shift.isOtherJob;
 }
 
 /**
@@ -90,18 +101,18 @@ export function listScheduledOn(schedule: WeeklySchedule, boardDates: readonly s
     const shifts = schedule.days.filter((day) => boardDates.includes(day.date)).flatMap((day) => day.shifts);
 
     return schedule.technicians.filter((technician) =>
-        shifts.some((shift) => shift.technician === technician && !shift.isElsewhere)
+        shifts.some((shift) => shift.technician === technician && isWorkedHere(shift))
     );
 }
 
 /**
- * A day's shifts at the pharmacy, each with its technician's id on the roster. A shift at another pharmacy is left
- * out, and so is one whose technician has no id.
+ * A day's shifts at the pharmacy, each with its technician's id on the roster. A shift at another pharmacy or at
+ * another job is left out, and so is one whose technician has no id.
  */
 export function listWorkShifts(day: ScheduleDay, technicianIds: ReadonlyMap<ScheduledTechnician, number>): WorkShift[] {
     return day.shifts.flatMap((shift) => {
         const technicianId = technicianIds.get(shift.technician);
-        const isOnBoard = technicianId !== undefined && !shift.isElsewhere;
+        const isOnBoard = technicianId !== undefined && isWorkedHere(shift);
 
         return isOnBoard ? [{ technicianId, startTime: shift.startTime, endTime: shift.endTime }] : [];
     });

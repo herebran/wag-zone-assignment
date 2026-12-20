@@ -2,7 +2,8 @@
  * The day's rotation, worked out from who is scheduled: the board's time slots, who is at which station in each, and
  * who does the day's tasks (the notes). It fills the board in the way the owner's pharmacy does by hand:
  *
- * - The day runs from the hour the pharmacy opens to the hour it closes, less lunch.
+ * - The day runs from the hour the first technician is in to the hour the last one leaves, less lunch, and never past the
+ *   pharmacy's opening hours.
  * - A time slot ends where someone comes in or leaves, and lasts one to three hours. Not every coming or going ends
  *   one: the day is cut the way that leaves the fewest technicians on a slot much shorter or longer than two hours,
  *   and whoever comes in or leaves during a slot is on it as an extra. The slot before lunch is written up to the end
@@ -79,12 +80,21 @@ export interface RotationOptions {
     /** The pharmacy's lunch, its delivery, and when its tasks are due. */
     autogeneration: AutogenerationSettings;
 
-    /** When the pharmacy closes by its settings, in minutes since the midnight that starts the day. */
+    /**
+     * When the pharmacy opens and closes by its settings, in minutes since the midnight that starts the day. The day's
+     * board starts no sooner and ends no later, whoever is in.
+     */
+    openingMinutes: number;
     closingMinutes: number;
 }
 
 /**
- * The hours the pharmacy is open on a day, as the shifts show them.
+ * What a day's hours are worked out from, beside its shifts.
+ */
+export type DayOptions = Pick<RotationOptions, 'autogeneration' | 'openingMinutes' | 'closingMinutes'>;
+
+/**
+ * The hours a day's board runs, from the shifts and the pharmacy's opening hours.
  */
 export interface DayHours {
     openTime: string;
@@ -281,12 +291,12 @@ export function fillBoardFromShifts(board: Board, shifts: readonly WorkShift[], 
 }
 
 /**
- * The hours the pharmacy is open on a day: from the first hour a technician is in for, to the last hour one is still
- * there. Openers come in a little early (8:45 for 9:00), so the opening is the hour after they arrive. Null when the
- * shifts leave no hour.
+ * The hours a day's board runs: from the first hour a technician is in for, to the last hour one is still there, within
+ * the pharmacy's opening hours. Openers come in a little early (8:45 for 9:00), so the day starts the hour after they
+ * arrive. Null when that leaves no hour.
  */
-export function findDayHours(shifts: readonly ShiftTimes[], autogeneration: AutogenerationSettings): DayHours | null {
-    const day = findDay(shifts, readDayTimes(autogeneration).lunch);
+export function findDayHours(shifts: readonly ShiftTimes[], options: DayOptions): DayHours | null {
+    const day = findDay(shifts, readDayTimes(options.autogeneration).lunch, options);
 
     return day ? { openTime: findTimeAt(day.start), closeTime: findTimeAt(day.end) } : null;
 }
@@ -296,7 +306,7 @@ export function findDayHours(shifts: readonly ShiftTimes[], autogeneration: Auto
  */
 export function planRotation(shifts: readonly WorkShift[], options: RotationOptions): Rotation | null {
     const times = readDayTimes(options.autogeneration);
-    const day = findDay(shifts, times.lunch);
+    const day = findDay(shifts, times.lunch, options);
     if (!day) {
         return null;
     }
@@ -349,18 +359,24 @@ function findDelivery(delivery: Span | undefined, slotEdges: readonly number[]):
 }
 
 /**
- * The day, from the hour the pharmacy opens to the hour it closes. Undefined when that leaves no room for a time slot.
+ * The day, from the first hour a technician is in for to the last hour one is still there. Undefined when that leaves
+ * no room for a time slot.
  */
-function findDay(shifts: readonly ShiftTimes[], lunch: Span | undefined): Span | undefined {
+function findDay(
+    shifts: readonly ShiftTimes[],
+    lunch: Span | undefined,
+    { openingMinutes, closingMinutes }: DayOptions
+): Span | undefined {
     if (shifts.length === 0) {
         return undefined;
     }
 
+    // Someone in before the pharmacy opens, or still in after it closes, does not make the day longer.
     const firstStart = Math.min(...shifts.map((shift) => readMinutes(shift.startTime)));
     const lastEnd = Math.max(...shifts.map((shift) => readMinutes(shift.endTime)));
     const day = {
-        start: Math.ceil(firstStart / MINUTES_PER_HOUR) * MINUTES_PER_HOUR,
-        end: Math.floor(lastEnd / MINUTES_PER_HOUR) * MINUTES_PER_HOUR,
+        start: Math.max(Math.ceil(firstStart / MINUTES_PER_HOUR) * MINUTES_PER_HOUR, openingMinutes),
+        end: Math.min(Math.floor(lastEnd / MINUTES_PER_HOUR) * MINUTES_PER_HOUR, closingMinutes),
     };
 
     return listOpenStretches(day, lunch).length > 0 ? day : undefined;
@@ -861,7 +877,7 @@ function assignRoles(
 function planTasks(
     { technicianIds, attendances, delivery }: Team,
     day: Span,
-    { clockFormat, autogeneration, closingMinutes }: RotationOptions
+    { clockFormat, autogeneration }: RotationOptions
 ): RotationTask[] {
     const findStart = (technicianId: number) => {
         const starts = attendances.filter((attendance) => attendance.technicianId === technicianId);
@@ -915,19 +931,18 @@ function planTasks(
         }
     };
 
-    // The day closes when the pharmacy does, or when the last technician leaves where that is sooner.
-    const closing = Math.min(day.end, closingMinutes);
     const formatDue = (minutes: number) => formatShortTime(findTimeAt(minutes), clockFormat);
 
     // What each task gets under "When": the time it is due on this day, or the pharmacy's own text. A task of the
-    // delivery is due when whoever has it is done with it, and a task is never due before the day starts.
+    // delivery is due when whoever has it is done with it. Closing is when the day ends: when the pharmacy closes, or
+    // when the last technician leaves where that is sooner. A task is never due before the day starts.
     const findWhen = ({ what }: GeneratedTask) => {
         const settings = autogeneration.tasks[what];
         switch (settings.due) {
             case 'delivery':
                 return delivery ? formatDue(delivery.end) : '';
             case 'closing':
-                return formatDue(Math.max(day.start, closing - settings.minutesBeforeClosing));
+                return formatDue(Math.max(day.start, day.end - settings.minutesBeforeClosing));
             default:
                 return settings.when.trim();
         }

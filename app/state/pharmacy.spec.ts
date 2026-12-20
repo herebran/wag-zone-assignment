@@ -312,6 +312,17 @@ describe('pharmacy', () => {
         expect(listSlotTimes()).toEqual(['09:00-11:00', '11:00-13:00', '13:00-15:00', '15:00-18:00']);
     });
 
+    it("keeps the boards it generates within the pharmacy's opening hours", () => {
+        const { pharmacy } = createTestPharmacy();
+        pharmacy.updateSettings({ openTime: '10:00', closeTime: '20:00' });
+        pharmacy.importSchedule(SCHEDULE, [TODAY]);
+        const timeSlots = pharmacy.getState().board.timeSlots.filter((slot) => slot.startTime !== '');
+
+        // The Thursday's technicians are in from 9:00 AM to 9:00 PM.
+        expect(timeSlots[0].startTime).toBe('10:00');
+        expect(timeSlots.at(-1)?.endTime).toBe('20:00');
+    });
+
     it('fills a board in again without adding anyone twice, and undoes the open board only', () => {
         const { pharmacy } = createTestPharmacy();
         pharmacy.importSchedule(SCHEDULE, [TODAY, SATURDAY]);

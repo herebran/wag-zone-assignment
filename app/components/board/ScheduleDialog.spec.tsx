@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBlankBoard, setIc3Amount } from '@/lib/board';
 import { readPdfText } from '@/lib/schedulePdf';
 import { addSampleTechnicians, renderApp, TODAY } from '@/testing/renderApp';
-import { layOutSchedule, SAMPLE_GROUPS } from '@/testing/sampleSchedule';
+import { addTechnician, layOutSchedule, SAMPLE_CASHIER, SAMPLE_GROUPS } from '@/testing/sampleSchedule';
 
 // pdf.js reads a PDF in a worker, which the tests' page has none of. The tests give the text it would have read.
 vi.mock('@/lib/schedulePdf', () => ({ readPdfText: vi.fn() }));
@@ -171,6 +171,20 @@ describe('ScheduleDialog', () => {
 
         expect(within(dialog).getByRole('button', { name: 'Generate 0 boards' })).toBeDisabled();
         expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it("keeps each day within the pharmacy's opening hours, and says who works another job", async () => {
+        vi.mocked(readPdfText).mockResolvedValue(layOutSchedule(addTechnician(SAMPLE_CASHIER)));
+        const { user } = renderApp({
+            prepare: (pharmacy) => pharmacy.updateSettings({ openTime: '10:00', closeTime: '20:00' }),
+        });
+        const dialog = await chooseSchedule(user);
+        const days = await within(dialog).findByRole('list', { name: 'Days of the schedule' });
+
+        // Riley Park is a cashier on the Thursday and the pharmacy's cashier on the Monday.
+        expect(within(days).getByText('10 AM - 8 PM, 6 technicians, 1 on another job')).toBeInTheDocument();
+        expect(within(days).getByText('10 AM - 8 PM, 5 technicians')).toBeInTheDocument();
+        expect(within(days).getByText('10 AM - 1 PM, 1 technician')).toBeInTheDocument();
     });
 
     it('warns of a technician whose shifts do not add up to their hours on the schedule', async () => {

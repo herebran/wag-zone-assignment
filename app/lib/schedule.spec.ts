@@ -1,19 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import { readWeeklySchedule, ScheduleError, type PageText, type WeeklySchedule } from '@/lib/schedule';
-import { layOutSchedule, SAMPLE_GROUPS, SAMPLE_WEEK, type SampleGroup } from '@/testing/sampleSchedule';
+import {
+    addTechnician,
+    layOutSchedule,
+    SAMPLE_CASHIER,
+    SAMPLE_GROUPS,
+    SAMPLE_WEEK,
+    type SampleGroup,
+    type SampleShift,
+} from '@/testing/sampleSchedule';
 
 const TODAY = new Date(2026, 10, 12);
 
 /**
- * A day's shifts, one a line: "Jane Doe 08:45-17:00", with "elsewhere" after a shift at another pharmacy.
+ * A day's shifts, one a line: "Jane Doe 08:45-17:00", with "elsewhere" after a shift at another pharmacy and "other
+ * job" after one of another job.
  */
 function listShifts(schedule: WeeklySchedule, date: string): string[] {
     const day = schedule.days.find((candidate) => candidate.date === date);
 
-    return (day?.shifts ?? []).map(({ technician, startTime, endTime, isElsewhere }) => {
+    return (day?.shifts ?? []).map(({ technician, startTime, endTime, isElsewhere, isOtherJob }) => {
         const shift = `${technician.firstName} ${technician.lastName} ${startTime}-${endTime}`;
+        if (isElsewhere) {
+            return `${shift} elsewhere`;
+        }
 
-        return isElsewhere ? `${shift} elsewhere` : shift;
+        return isOtherJob ? `${shift} other job` : shift;
     });
 }
 
@@ -93,6 +105,34 @@ describe('schedule', () => {
         ]);
     });
 
+    it("marks a shift whose code is not the pharmacy's: a technician's (TK) or the pharmacy cashier's (PC)", () => {
+        const schedule = readWeeklySchedule(layOutSchedule(addTechnician(SAMPLE_CASHIER)), TODAY);
+        const listRiley = (date: string) => listShifts(schedule, date).filter((shift) => shift.startsWith('Riley'));
+
+        expect(['2026-11-12', '2026-11-14', '2026-11-16'].flatMap(listRiley)).toEqual([
+            'Riley Park 07:30-15:30 other job',
+            'Riley Park 08:00-16:00 other job',
+            'Riley Park 09:00-17:00',
+        ]);
+        expect(listShifts(schedule, '2026-11-12')).toContain('Jane Doe 08:45-17:00');
+
+        // The hours the report prints for a row count every one of its shifts.
+        expect(schedule.technicians.every((technician) => technician.hasMatchingHours)).toBe(true);
+    });
+
+    it("reads every shift of someone none of whose shifts has the pharmacy's codes", () => {
+        // A pharmacy that codes its technicians otherwise: the codes tell nothing apart.
+        const nineToFive = (code: string): SampleShift => ({ times: '09:00a - 05:00p', code });
+        const otherCode = {
+            name: 'BAKER, NOOR',
+            cells: [nineToFive('RX'), null, nineToFive('CA'), null, null, null, null],
+        };
+        const schedule = readWeeklySchedule(layOutSchedule(addTechnician(otherCode)), TODAY);
+
+        expect(listShifts(schedule, '2026-11-12')).toContain('Noor Baker 09:00-17:00');
+        expect(listShifts(schedule, '2026-11-14')).toContain('Noor Baker 09:00-17:00');
+    });
+
     it('reads the other groups the same way, when one of them is the technicians', () => {
         const groups = SAMPLE_GROUPS.map((group) => ({
             ...group,
@@ -100,7 +140,8 @@ describe('schedule', () => {
         }));
         const schedule = readWeeklySchedule(layOutSchedule(groups), TODAY);
 
-        // A name on one line, and a shift past midnight, which the board has until midnight.
+        // A name on one line, and a shift past midnight, which the board has until midnight. Nobody there has a
+        // technician's code, so every shift is read.
         expect(listShifts(schedule, '2026-11-12')).toEqual(['Charlotte Winterbottom 07:00-15:30']);
         expect(listShifts(schedule, '2026-11-13')).toEqual(['Al Ross 17:00-24:00']);
         expect(schedule.technicians.every((technician) => technician.hasMatchingHours)).toBe(true);

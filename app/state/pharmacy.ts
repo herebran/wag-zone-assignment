@@ -13,7 +13,7 @@ import { fillBoardFromShifts } from '@/lib/rotation';
 import type { WeeklySchedule } from '@/lib/schedule';
 import { listScheduledOn, listWorkShifts, matchRoster } from '@/lib/scheduleImport';
 import { readRoster, readSavedBoard, readSettings, type StoredRoster } from '@/lib/stored';
-import { findClosingMinutes } from '@/lib/times';
+import { findClosingMinutes, findOpeningMinutes } from '@/lib/times';
 import { ZONES } from '@/lib/zones';
 import { canRedo, canUndo, createHistory, getCurrentStep, recordStep, redoStep, undoStep } from '@/state/history';
 import {
@@ -444,6 +444,7 @@ export function createPharmacy({
                         boardDate: day.date,
                         clockFormat,
                         autogeneration,
+                        openingMinutes: findOpeningMinutes(settings),
                         closingMinutes: findClosingMinutes(settings),
                     });
                     for (const zone of ZONES) {

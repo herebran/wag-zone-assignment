@@ -199,6 +199,33 @@ export const SAMPLE_GROUPS: readonly SampleGroup[] = [
     },
 ];
 
+/**
+ * A technician who also works as a cashier, for the tests that add them to the Technician group. The report lists their
+ * whole week there: a cashier on the Thursday (CA), on the ad tags on the Saturday (AD), and the pharmacy's cashier on
+ * the Monday (PC).
+ */
+export const SAMPLE_CASHIER: SamplePerson = {
+    name: 'PARK, RILEY',
+    cells: [
+        shift('07:30a - 03:30p', '11:15a - 11:45a', 'CA'),
+        null,
+        shift('08:00a - 04:00p', '11:45a - 12:15p', 'AD'),
+        null,
+        shift('09:00a - 05:00p', '12:45p - 01:15p', 'PC'),
+        null,
+        null,
+    ],
+};
+
+/**
+ * The sample week with someone more at the end of its Technician group.
+ */
+export function addTechnician(person: SamplePerson): SampleGroup[] {
+    return SAMPLE_GROUPS.map((group) =>
+        group.heading === 'Technician' ? { ...group, people: [...group.people, person] } : group
+    );
+}
+
 /** The page, in points: a letter page on its side, with the table starting lower on the first page. */
 const PAGE_BOTTOM = 594;
 const FIRST_PAGE_TOP = 126;

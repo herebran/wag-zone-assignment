@@ -3,6 +3,7 @@ import {
     listOfferedTimes,
     ALL_TIMES,
     findClosingMinutes,
+    findOpeningMinutes,
     findHourAfter,
     findTimeAt,
     formatShortTime,
@@ -64,6 +65,13 @@ describe('times', () => {
         expect(formatShortTime('17:15', '12-hour')).toBe('5:15 PM');
         expect(formatShortTime('17:00', '24-hour')).toBe('17:00');
         expect(formatShortTime('', '12-hour')).toBe('');
+    });
+
+    it('finds when the pharmacy opens, at the midnight that starts the day where it never closes', () => {
+        expect(findOpeningMinutes(DAY)).toBe(8 * 60);
+        expect(findOpeningMinutes({ ...DAY, openTime: '09:30' })).toBe(9.5 * 60);
+        expect(findOpeningMinutes({ ...DAY, isOpenAllDay: true })).toBe(0);
+        expect(findOpeningMinutes({ ...DAY, openTime: 'early' })).toBe(0);
     });
 
     it('finds when the pharmacy closes, the day after where it closes past midnight', () => {

@@ -1,14 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import type { Technician } from '@/lib/records';
+import type { DayOptions } from '@/lib/rotation';
 import { readWeeklySchedule, type ScheduledTechnician } from '@/lib/schedule';
 import { listScheduledOn, listWorkShifts, matchRoster, summarizeDay } from '@/lib/scheduleImport';
 import { DEFAULT_SETTINGS } from '@/lib/settings';
+import { findClosingMinutes, findOpeningMinutes } from '@/lib/times';
 import { SAMPLE_TECHNICIANS } from '@/testing/sampleBoard';
-import { layOutSchedule } from '@/testing/sampleSchedule';
+import { addTechnician, layOutSchedule, SAMPLE_CASHIER } from '@/testing/sampleSchedule';
 
-const SCHEDULE = readWeeklySchedule(layOutSchedule(), new Date(2026, 10, 12));
+const TODAY = new Date(2026, 10, 12);
+const SCHEDULE = readWeeklySchedule(layOutSchedule(), TODAY);
 const [thursday, friday, , , , tuesday] = SCHEDULE.days;
-const AUTOGENERATION = DEFAULT_SETTINGS.autogeneration;
+
+/** The pharmacy is open from 8:00 AM to 10:00 PM, longer than anyone is in. */
+const DAY_OPTIONS: DayOptions = {
+    autogeneration: DEFAULT_SETTINGS.autogeneration,
+    openingMinutes: findOpeningMinutes(DEFAULT_SETTINGS),
+    closingMinutes: findClosingMinutes(DEFAULT_SETTINGS),
+};
 
 function createScheduled(firstName: string, lastName: string): ScheduledTechnician {
     return { firstName, lastName, hasMatchingHours: true };
@@ -26,23 +35,60 @@ function listMatches(scheduled: readonly ScheduledTechnician[], technicians: rea
 
 describe('scheduleImport', () => {
     it("sums a day up: the pharmacy's hours, who is in, and who is at another pharmacy", () => {
-        expect(summarizeDay(thursday, AUTOGENERATION)).toEqual({
+        expect(summarizeDay(thursday, DAY_OPTIONS)).toEqual({
             date: '2026-11-12',
             hours: { openTime: '09:00', closeTime: '21:00' },
             technicianCount: 6,
             elsewhereCount: 0,
+            otherJobCount: 0,
         });
-        expect(summarizeDay(friday, AUTOGENERATION)).toMatchObject({ technicianCount: 4, elsewhereCount: 1 });
+        expect(summarizeDay(friday, DAY_OPTIONS)).toMatchObject({ technicianCount: 4, elsewhereCount: 1 });
 
         // The hours are the day's whatever the pharmacy's lunch is.
-        const noLunch = { ...AUTOGENERATION, hasLunch: false };
+        const noLunch = { ...DAY_OPTIONS, autogeneration: { ...DAY_OPTIONS.autogeneration, hasLunch: false } };
         expect(summarizeDay(thursday, noLunch).hours).toEqual({ openTime: '09:00', closeTime: '21:00' });
-        expect(summarizeDay(tuesday, AUTOGENERATION)).toEqual({
+        expect(summarizeDay(tuesday, DAY_OPTIONS)).toEqual({
             date: '2026-11-17',
             hours: null,
             technicianCount: 0,
             elsewhereCount: 0,
+            otherJobCount: 0,
         });
+    });
+
+    it("keeps a day's hours within the pharmacy's, whoever is in sooner or later", () => {
+        const tenToEight = { ...DAY_OPTIONS, openingMinutes: 10 * 60, closingMinutes: 20 * 60 };
+
+        expect(summarizeDay(thursday, tenToEight)).toMatchObject({
+            hours: { openTime: '10:00', closeTime: '20:00' },
+            technicianCount: 6,
+        });
+    });
+
+    it('leaves the shifts of another job off the board, and counts who works one', () => {
+        const schedule = readWeeklySchedule(layOutSchedule(addTechnician(SAMPLE_CASHIER)), TODAY);
+        const [cashierThursday, , , , cashierMonday] = schedule.days;
+        const riley = schedule.technicians.find((technician) => technician.firstName === 'Riley');
+        const listFirstNames = (boardDates: string[]) =>
+            listScheduledOn(schedule, boardDates).map((technician) => technician.firstName);
+
+        // A cashier from 7:30 AM on the Thursday: the day still starts at 9:00, with the technicians.
+        expect(summarizeDay(cashierThursday, DAY_OPTIONS)).toEqual({
+            date: '2026-11-12',
+            hours: { openTime: '09:00', closeTime: '21:00' },
+            technicianCount: 6,
+            elsewhereCount: 0,
+            otherJobCount: 1,
+        });
+        expect(summarizeDay(cashierMonday, DAY_OPTIONS)).toMatchObject({ technicianCount: 5, otherJobCount: 0 });
+        expect(listFirstNames(['2026-11-12', '2026-11-14'])).not.toContain('Riley');
+        expect(listFirstNames(['2026-11-16'])).toContain('Riley');
+
+        const technicianIds = new Map(riley ? [[riley, 7]] : []);
+        expect(listWorkShifts(cashierThursday, technicianIds)).toEqual([]);
+        expect(listWorkShifts(cashierMonday, technicianIds)).toEqual([
+            { technicianId: 7, startTime: '09:00', endTime: '17:00' },
+        ]);
     });
 
     it('finds a technician on the roster by name, whatever the capitals, accents, spaces and hyphens', () => {
