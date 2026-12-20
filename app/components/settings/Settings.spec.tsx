@@ -179,7 +179,7 @@ describe('Settings', () => {
         const tasks = screen.getByRole('group', { name: 'Task due times' });
         const findDue = (name: string) => within(tasks).getByRole('combobox', { name });
         const findText = (name: string) =>
-            within(tasks).getByRole<HTMLInputElement>('textbox', { name: `${name} custom text` });
+            within(tasks).getByRole<HTMLInputElement>('textbox', { name: `${name} display label` });
         const findTasks = () => pharmacy.getState().settings.autogeneration.tasks;
         const listChoices = async () => (await screen.findAllByRole('option')).map((option) => option.textContent);
         const choose = async (name: string, due: string) => {
@@ -234,7 +234,7 @@ describe('Settings', () => {
         await user.clear(findText('MSC'));
         await user.type(findText('MSC'), 'By 10 AM');
         await choose('MQ', '3 hours before closing');
-        expect(within(tasks).queryByRole('textbox', { name: 'MQ custom text' })).not.toBeInTheDocument();
+        expect(within(tasks).queryByRole('textbox', { name: 'MQ display label' })).not.toBeInTheDocument();
         expect(findTasks()).toEqual({
             ...DEFAULT_SETTINGS.autogeneration.tasks,
             PCP: { due: 'closing', minutesBeforeClosing: 120 },

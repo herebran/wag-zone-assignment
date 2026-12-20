@@ -240,12 +240,17 @@ function TaskFields({ task, settings, closingTime, isDisabled, onChange }: TaskF
                 {settings.due === 'text' && (
                     <TextField
                         size='small'
+                        label='Display label'
                         value={settings.when}
                         placeholder={`e.g., ${closingTime} or Opening`}
                         autoComplete='off'
                         disabled={isDisabled}
                         onChange={(event) => onChange({ due: 'text', when: event.target.value })}
-                        slotProps={{ htmlInput: { 'aria-label': `${task.what} custom text` } }}
+                        slotProps={{
+                            // Up on the border while empty too, like the list's, so the example shows.
+                            inputLabel: { shrink: true },
+                            htmlInput: { 'aria-label': `${task.what} display label` },
+                        }}
                         sx={{ flex: 1, minWidth: TEXT_MIN_WIDTH, maxWidth: DUE_WIDTH }}
                     />
                 )}
