@@ -44,7 +44,15 @@ describe('stored', () => {
         expect(board.phlomometer.F1).toEqual({ under: '', above: '15' });
         expect(board.phlomometer.REV).toEqual({ under: '', above: '' });
         expect(board.ic3Calls.FILL).toEqual({ amount: '40', technicianIds: [] });
-        expect(board.notes).toEqual([{ what: 'Inventory', isFixed: false, when: '', technicianIds: [2] }]);
+        expect(board.notes).toEqual([
+            { what: 'Inventory', isFixed: false, when: '', technicianIds: [2], isForEveryone: false },
+        ]);
+
+        // A note for everyone has no names of its own.
+        const forEveryone = readBoard({
+            notes: [{ what: 'PCP', isFixed: true, technicianIds: [2], isForEveryone: true }],
+        });
+        expect(forEveryone.notes[0]).toMatchObject({ technicianIds: [], isForEveryone: true });
     });
 
     it('reads a saved board with the moment of its last change, and none where there is none', () => {
@@ -122,6 +130,7 @@ describe('stored', () => {
             deliveryStartTime: '10:00',
             deliveryEndTime: '13:00',
             canEarlierShiftsTakeDelivery: true,
+            isPcpForEveryone: true,
             tasks: {
                 ...defaults.tasks,
                 MQ: { due: 'text', when: 'By 10 AM' },
@@ -135,13 +144,15 @@ describe('stored', () => {
             autogeneration
         );
 
-        // Settings saved before there was one, and one saved before an earlier shift could have the delivery.
+        // Settings saved before there was one, and one saved before an earlier shift could have the delivery or PCP
+        // could go to everyone.
         expect(readSettings({ hasNotes: false }).autogeneration).toEqual(defaults);
-        const { canEarlierShiftsTakeDelivery, ...savedBefore } = autogeneration;
-        expect(canEarlierShiftsTakeDelivery).toBe(true);
+        const { canEarlierShiftsTakeDelivery, isPcpForEveryone, ...savedBefore } = autogeneration;
+        expect([canEarlierShiftsTakeDelivery, isPcpForEveryone]).toEqual([true, true]);
         expect(readSettings({ autogeneration: savedBefore }).autogeneration).toEqual({
             ...autogeneration,
             canEarlierShiftsTakeDelivery: false,
+            isPcpForEveryone: false,
         });
 
         // A task was first saved as a text alone, then as a text that could be automatic. An empty or an automatic
@@ -177,6 +188,7 @@ describe('stored', () => {
                 deliveryStartTime: 'noon',
                 deliveryEndTime: '18:00',
                 canEarlierShiftsTakeDelivery: 'yes',
+                isPcpForEveryone: 1,
                 tasks: {
                     MQ: { when: 7 },
                     PCP: 'All day',

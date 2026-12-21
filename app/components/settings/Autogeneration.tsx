@@ -1,6 +1,7 @@
 /**
  * What "Generate from schedule" goes by to work out a day: when the pharmacy closes for lunch, which shift is in charge
- * of its delivery and when that is due, whether an earlier shift can have it, and when each task it gives out is due.
+ * of its delivery and when that is due, whether an earlier shift can have it, when each task it gives out is due, and
+ * whether PCP goes to everyone.
  * A change counts for the boards generated after it. A board already generated stays as it is.
  */
 import {
@@ -24,7 +25,13 @@ import usePharmacyState from '@/hooks/usePharmacyState';
 import { STANDARD_NOTES } from '@/lib/board';
 import type { AutogenerationSettings, ClockFormat, TaskSettings } from '@/lib/records';
 import { GENERATED_TASKS, type GeneratedTask } from '@/lib/rotation';
-import { DEFAULT_SETTINGS, describeBeforeClosing, MINUTES_BEFORE_CLOSING, TASK_RULE_HINTS } from '@/lib/settings';
+import {
+    DEFAULT_SETTINGS,
+    describeBeforeClosing,
+    EVERYONE_HINT,
+    MINUTES_BEFORE_CLOSING,
+    TASK_RULE_HINTS,
+} from '@/lib/settings';
 import {
     ALL_TIMES,
     findTime,
@@ -143,18 +150,37 @@ export default function Autogeneration() {
                     aria-labelledby={tasksLabelId}
                     sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' }, gap: 2 }}
                 >
-                    {TASKS.map((task) => (
-                        <TaskFields
-                            key={task.what}
-                            task={task}
-                            settings={autogeneration.tasks[task.what]}
-                            closingTime={formatShortTime(closeTime, clockFormat)}
-                            isDisabled={task.rule === 'delivery' && !autogeneration.hasDelivery}
-                            onChange={(settings) =>
-                                change({ tasks: { ...autogeneration.tasks, [task.what]: settings } })
-                            }
-                        />
-                    ))}
+                    {TASKS.map((task) => {
+                        const isPcp = task.what === 'PCP';
+
+                        return (
+                            <TaskFields
+                                key={task.what}
+                                task={task}
+                                settings={autogeneration.tasks[task.what]}
+                                hint={isPcp && autogeneration.isPcpForEveryone ? EVERYONE_HINT : undefined}
+                                closingTime={formatShortTime(closeTime, clockFormat)}
+                                isDisabled={task.rule === 'delivery' && !autogeneration.hasDelivery}
+                                onChange={(settings) =>
+                                    change({ tasks: { ...autogeneration.tasks, [task.what]: settings } })
+                                }
+                            >
+                                {isPcp && (
+                                    <FormControlLabel
+                                        label='Assign to all'
+                                        control={
+                                            <Checkbox
+                                                size='small'
+                                                checked={autogeneration.isPcpForEveryone}
+                                                onChange={(event) => change({ isPcpForEveryone: event.target.checked })}
+                                            />
+                                        }
+                                        slotProps={{ typography: { variant: 'body2' } }}
+                                    />
+                                )}
+                            </TaskFields>
+                        );
+                    })}
                 </Box>
             </Stack>
             <Button
@@ -189,16 +215,22 @@ interface TaskFieldsProps {
     task: GeneratedTask;
     settings: TaskSettings;
 
+    /** Who it goes to, where that is not its rule's: PCP for everyone. */
+    hint?: string;
+
     /** When the pharmacy closes, as a board writes it: "10 PM". The example an empty text shows. */
     closingTime: string;
     isDisabled: boolean;
     onChange: (settings: TaskSettings) => void;
+
+    /** More choices about it, under the hint. */
+    children?: ReactNode;
 }
 
 /**
  * When one task is due: a time picked from a list, or the pharmacy's own text, typed beside the list.
  */
-function TaskFields({ task, settings, closingTime, isDisabled, onChange }: TaskFieldsProps) {
+function TaskFields({ task, settings, hint, closingTime, isDisabled, onChange, children }: TaskFieldsProps) {
     const hintId = useId();
 
     // What the list holds for a time before closing is its minutes.
@@ -257,8 +289,9 @@ function TaskFields({ task, settings, closingTime, isDisabled, onChange }: TaskF
             </Stack>
             {/* Under both fields, so the text stays next to its list on a narrow screen. */}
             <FormHelperText id={hintId} variant='outlined' disabled={isDisabled}>
-                {TASK_RULE_HINTS[task.rule]}
+                {hint ?? TASK_RULE_HINTS[task.rule]}
             </FormHelperText>
+            {children}
         </Stack>
     );
 }

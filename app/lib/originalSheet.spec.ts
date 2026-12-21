@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { addTimeSlot, assignTechnician, createBlankBoard, createNote, setNoteText } from '@/lib/board';
+import {
+    addTimeSlot,
+    assignTechnician,
+    createBlankBoard,
+    createNote,
+    setNoteForEveryone,
+    setNoteText,
+} from '@/lib/board';
 import { listLeftOut, listSheetTexts, type SheetBox, type SheetSource, type SheetText } from '@/lib/originalSheet';
 import type { Board, Settings } from '@/lib/records';
 import { DEFAULT_SETTINGS } from '@/lib/settings';
@@ -223,6 +230,12 @@ describe('originalSheet', () => {
             'JD, MGL',
         ]);
         expect(readTexts(createSource({ hasIc3Calls: false }))).not.toContain('20');
+    });
+
+    it('writes "All" for a note that goes to everyone', () => {
+        const texts = listSheetTexts(createSource({}, setNoteForEveryone(createSampleBoard(), 4, true)));
+
+        expect(isInside(findText(texts, 'All').box, TPR_WHO)).toBe(true);
     });
 
     it("finds each printed row's note wherever the board has it, and gives its last row to the pharmacy's own", () => {

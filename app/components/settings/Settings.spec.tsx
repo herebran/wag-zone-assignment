@@ -207,6 +207,15 @@ describe('Settings', () => {
         expect(findDue('MQ')).toHaveAccessibleDescription('Assigned to: All openers');
         expect(restore).toBeDisabled();
 
+        // PCP is shared in turn, or goes to everyone, written "All". No other task has the choice.
+        const everyone = within(tasks).getByRole('checkbox', { name: 'Assign to all' });
+        expect(within(tasks).getAllByRole('checkbox')).toEqual([everyone]);
+        expect(everyone).not.toBeChecked();
+        expect(findDue('PCP')).toHaveAccessibleDescription('Assigned to: All technicians (shared)');
+        await user.click(everyone);
+        expect(pharmacy.getState().settings.autogeneration.isPcpForEveryone).toBe(true);
+        expect(findDue('PCP')).toHaveAccessibleDescription('Assigned to: Everyone, written "All"');
+
         // Any task can be due before closing, or as a text says. Only a task of the delivery can be due with it.
         await user.click(findDue('PCP'));
         expect(await listChoices()).toEqual([
@@ -256,6 +265,7 @@ describe('Settings', () => {
         expect(pharmacy.getState().settings.autogeneration).toEqual(DEFAULT_SETTINGS.autogeneration);
         expect(findDue('PCP')).toHaveTextContent('1 hour before closing');
         expect(findText('MSC')).toHaveValue('Opening');
+        expect(everyone).not.toBeChecked();
         expect(restore).toBeDisabled();
     });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createBlankBoard, createNote } from '@/lib/board';
-import type { AutogenerationSettings, TaskSettings, TimeSlot, ZoneKey } from '@/lib/records';
+import type { AutogenerationSettings, Board, TaskSettings, TimeSlot, ZoneKey } from '@/lib/records';
 import {
     fillBoardFromShifts,
     findDayHours,
@@ -441,6 +441,7 @@ describe('rotation', () => {
             what: 'Exception counts',
             when: '4 PM',
             technicianIds: [5],
+            isForEveryone: false,
         });
         expect(findTask(rotation, 'OOS/PFL')).toMatchObject({ when: '4 PM', technicianIds: [5] });
 
@@ -457,6 +458,7 @@ describe('rotation', () => {
             what: 'Exception counts',
             when: '',
             technicianIds: [],
+            isForEveryone: false,
         });
         expect(findTask(rotation, 'OOS/PFL')).toMatchObject({ when: '', technicianIds: [] });
     });
@@ -656,6 +658,34 @@ describe('rotation', () => {
         const alone = plan([createShift(1, '09:00', '13:00')]);
         expect(['PCP', 'TPR', 'Deletes'].map((what) => findTask(alone, what)?.technicianIds)).toEqual([[1], [1], [1]]);
         expect(findTask(alone, 'WCB/CMD')).toMatchObject({ when: '', technicianIds: [] });
+    });
+
+    it('gives PCP to everyone, written "All", where the settings say, and shares TPR and Deletes out', () => {
+        const options = configure({ isPcpForEveryone: true });
+        const rotation = plan(WEEKDAY, options);
+
+        expect(findTask(rotation, 'PCP')).toEqual({
+            what: 'PCP',
+            when: findTask(plan(WEEKDAY), 'PCP')?.when,
+            technicianIds: [],
+            isForEveryone: true,
+        });
+        const teams = ['TPR', 'Deletes'].map((what) => findTask(rotation, what)!.technicianIds);
+        expect(teams.map((team) => team.length)).toEqual([3, 3]);
+        expect(teams.flat().sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6]);
+
+        // Nobody is off PCP, so MSC goes to an opener and WCB/CMD to a morning person who does not open.
+        expect([1, 2]).toContain(findTask(rotation, 'MSC')!.technicianIds[0]);
+        expect([3, 4]).toContain(findTask(rotation, 'WCB/CMD')!.technicianIds[0]);
+
+        // The board's PCP row says "All", and has names again once generated with the setting off.
+        const findPcp = (board: Board) => board.notes.find((note) => note.what === 'PCP');
+        const filled = fillBoardFromShifts(createBlankBoard(), WEEKDAY, options);
+        expect(findPcp(filled)).toMatchObject({ technicianIds: [], isForEveryone: true });
+        expect(findPcp(fillBoardFromShifts(filled, WEEKDAY, OPTIONS))).toMatchObject({
+            technicianIds: findTask(plan(WEEKDAY), 'PCP')?.technicianIds,
+            isForEveryone: false,
+        });
     });
 
     it('has a task due before the pharmacy closes, or before the day ends if that is sooner', () => {

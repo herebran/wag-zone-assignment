@@ -48,6 +48,9 @@ export interface RotationTask {
     what: TaskName;
     when: string;
     technicianIds: readonly number[];
+
+    /** True for a task that goes to everyone, written "All". It has no names then. */
+    isForEveryone: boolean;
 }
 
 /**
@@ -283,6 +286,7 @@ export function fillBoardFromShifts(board: Board, shifts: readonly WorkShift[], 
             if (note.isFixed && task) {
                 note.when = task.when;
                 note.technicianIds = [...task.technicianIds];
+                note.isForEveryone = task.isForEveryone;
             }
         }
     });
@@ -917,7 +921,8 @@ function assignRoles(
  *
  * - the delivery's two tasks: whoever has the delivery;
  * - MQ: everyone who opens;
- * - PCP, TPR and Deletes: everyone in turn, so each has people from the morning through to closing;
+ * - PCP, TPR and Deletes: everyone in turn, so each has people from the morning through to closing. Where the
+ *   pharmacy's settings give PCP to everyone, it is written "All", and the other two are shared out;
  * - MSC: one opener, who is not on PCP where there is another;
  * - WCB/CMD: one morning person who is not on PCP, and does not open where there is another.
  *
@@ -939,7 +944,8 @@ function planTasks(
     const openers = byStart.filter((technicianId) => findStart(technicianId) === day.start);
     const deliveryTeam = delivery ? [delivery.technicianId] : [];
 
-    const sharedTasks = GENERATED_TASKS.filter((task) => task.rule === 'everyone');
+    const isForEveryone = (what: TaskName) => what === 'PCP' && autogeneration.isPcpForEveryone;
+    const sharedTasks = GENERATED_TASKS.filter((task) => task.rule === 'everyone' && !isForEveryone(task.what));
     const sharedTeams: number[][] = sharedTasks.map(() => []);
     byStart.forEach((technicianId, index) => sharedTeams[index % sharedTeams.length].push(technicianId));
     for (const [teamIndex, team] of sharedTeams.entries()) {
@@ -949,8 +955,9 @@ function planTasks(
         }
     }
 
-    // PCP is the first of the shared tasks, so the earliest person in starts on it.
-    const [pcpTeam] = sharedTeams;
+    // PCP is the first of the shared tasks, so the earliest person in starts on it. Nobody is off it when it is for
+    // everyone.
+    const pcpTeam = isForEveryone('PCP') ? [] : sharedTeams[0];
     const isOffPcp = (technicianId: number) => !pcpTeam.includes(technicianId);
     const morningPeople = byStart.filter((id) => findStart(id) < NOON && isOffPcp(id));
 
@@ -997,12 +1004,16 @@ function planTasks(
         }
     };
 
-    return GENERATED_TASKS.map((task) => createTask(task.what, findWhen(task), findTeam(task)));
+    return GENERATED_TASKS.map((task) =>
+        isForEveryone(task.what)
+            ? { what: task.what, when: findWhen(task), technicianIds: [], isForEveryone: true }
+            : createTask(task.what, findWhen(task), findTeam(task))
+    );
 }
 
 /**
  * A task and who does it. With no one to do it, it has no "when" either.
  */
 function createTask(what: TaskName, when: string, technicianIds: readonly number[]): RotationTask {
-    return { what, when: technicianIds.length > 0 ? when : '', technicianIds };
+    return { what, when: technicianIds.length > 0 ? when : '', technicianIds, isForEveryone: false };
 }

@@ -63,6 +63,9 @@ export interface Note {
     isFixed: boolean;
     when: string;
     technicianIds: readonly number[];
+
+    /** True when the row is for everyone, written "All" where the names go. It then has no names of its own. */
+    isForEveryone: boolean;
 }
 
 /**
@@ -146,6 +149,9 @@ export interface AutogenerationSettings {
      * technician in place of the one who comes in at noon.
      */
     canEarlierShiftsTakeDelivery: boolean;
+
+    /** Whether PCP goes to everyone, written "All", in place of a share of the technicians in turn. */
+    isPcpForEveryone: boolean;
     tasks: Readonly<Record<TaskName, TaskSettings>>;
 }
 

@@ -29,6 +29,7 @@ export const DEFAULT_SETTINGS: Settings = {
         deliveryStartTime: '12:00',
         deliveryEndTime: '16:00',
         canEarlierShiftsTakeDelivery: false,
+        isPcpForEveryone: false,
         tasks: {
             'Exception counts': { due: 'delivery' },
             'WCB/CMD': { due: 'text', when: 'Morning' },
@@ -138,3 +139,6 @@ export const TASK_RULE_HINTS: Readonly<Record<TaskRule, string>> = {
     morning: 'Assigned to: 1 morning technician',
     everyone: 'Assigned to: All technicians (shared)',
 };
+
+/** What the Settings tab says under PCP when it goes to everyone. */
+export const EVERYONE_HINT = 'Assigned to: Everyone, written "All"';

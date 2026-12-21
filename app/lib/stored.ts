@@ -110,12 +110,14 @@ const thresholdSchema = createRecordSchema({ under: textSchema, above: textSchem
 
 const ic3CallSchema = createRecordSchema({ amount: textSchema, technicianIds: technicianIdsSchema });
 
+/** A note for everyone has no names of its own, as the board keeps it. */
 const noteSchema = createRecordSchema({
     what: textSchema,
     isFixed: z.boolean().catch(false),
     when: textSchema,
     technicianIds: technicianIdsSchema,
-});
+    isForEveryone: z.boolean().catch(false),
+}).transform((note) => (note.isForEveryone ? { ...note, technicianIds: [] } : note));
 
 /**
  * A board. One with no time slots or no notes gets the blank board's, because the sheet always has its grid and its
@@ -227,6 +229,7 @@ const autogenerationSchema: z.ZodType<AutogenerationSettings> = createRecordSche
     deliveryStartTime: createTimeSchema(DEFAULT_AUTOGENERATION.deliveryStartTime),
     deliveryEndTime: createTimeSchema(DEFAULT_AUTOGENERATION.deliveryEndTime),
     canEarlierShiftsTakeDelivery: z.boolean().catch(DEFAULT_AUTOGENERATION.canEarlierShiftsTakeDelivery),
+    isPcpForEveryone: z.boolean().catch(DEFAULT_AUTOGENERATION.isPcpForEveryone),
     tasks: createRecordSchema({
         'Exception counts': createTaskSchema('Exception counts'),
         'WCB/CMD': createTaskSchema('WCB/CMD'),

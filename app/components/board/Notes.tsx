@@ -92,6 +92,7 @@ function Notes({ notes }: NotesProps) {
                                     <AssignmentCell
                                         target={{ kind: 'note', noteIndex }}
                                         technicianIds={note.technicianIds}
+                                        isForEveryone={note.isForEveryone}
                                         label={noteName}
                                     />
                                 </TableCell>

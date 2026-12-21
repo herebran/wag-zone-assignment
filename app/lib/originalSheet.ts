@@ -8,7 +8,7 @@
  * All measurements are in points (1/72 inch) from the page's bottom left corner, read from the page's own drawing
  * instructions.
  */
-import { hasNoteContent, IC3_QUEUES, PHLOMOMETER_QUEUES, STANDARD_NOTES } from '@/lib/board';
+import { EVERYONE_NAME, hasNoteContent, IC3_QUEUES, PHLOMOMETER_QUEUES, STANDARD_NOTES } from '@/lib/board';
 import { formatBoardDate } from '@/lib/dates';
 import { findTechnician, formatBoardName } from '@/lib/names';
 import type { Board, Ic3Queue, Note, PhlomometerQueue, Settings, Technician, TimeSlot } from '@/lib/records';
@@ -288,7 +288,7 @@ function listNoteTexts({ board, technicians }: SheetSource): SheetText[] {
                 fontSize: SECTION_FONT_SIZE,
             },
             {
-                text: formatSheetNames(note.technicianIds, technicians),
+                text: note.isForEveryone ? EVERYONE_NAME : formatSheetNames(note.technicianIds, technicians),
                 box: findNoteCell('who', rowIndex),
                 alignment: 'center',
                 fontSize: SECTION_FONT_SIZE,

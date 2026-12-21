@@ -50,7 +50,7 @@ export function createTimeSlot(): TimeSlot {
 }
 
 export function createNote(): Note {
-    return { what: '', isFixed: false, when: '', technicianIds: [] };
+    return { what: '', isFixed: false, when: '', technicianIds: [], isForEveryone: false };
 }
 
 /**
@@ -75,13 +75,35 @@ export function createBlankBoard(): Board {
 }
 
 /**
- * Assigns a technician after those already there. Someone already assigned there is not added twice.
+ * Assigns a technician after those already there. Someone already assigned there is not added twice. On a note for
+ * everyone, the name takes the place of "All".
  */
 export function assignTechnician(board: Board, target: AssignmentTarget, technicianId: number): Board {
     return produce(board, (draft) => {
         const technicianIds = findAssignedIds(draft, target);
         if (technicianIds && !technicianIds.includes(technicianId)) {
             technicianIds.push(technicianId);
+        }
+        if (target.kind === 'note' && draft.notes[target.noteIndex]) {
+            draft.notes[target.noteIndex].isForEveryone = false;
+        }
+    });
+}
+
+/** What a note for everyone has where the names go: on the board, the print, the PDF and the export. */
+export const EVERYONE_NAME = 'All';
+
+/**
+ * Gives a note to everyone, or takes it back. "All" takes the place of any names it had.
+ */
+export function setNoteForEveryone(board: Board, noteIndex: number, isForEveryone: boolean): Board {
+    return produce(board, (draft) => {
+        const note = draft.notes[noteIndex];
+        if (note) {
+            note.isForEveryone = isForEveryone;
+            if (isForEveryone) {
+                note.technicianIds = [];
+            }
         }
     });
 }
@@ -211,7 +233,14 @@ export function setNoteText(board: Board, noteIndex: number, field: 'what' | 'wh
  * Whether a note has anything in it. A printed row always does, because of its "what".
  */
 export function hasNoteContent(note: Note): boolean {
-    return note.what.trim() !== '' || note.when.trim() !== '' || note.technicianIds.length > 0;
+    return note.what.trim() !== '' || note.when.trim() !== '' || hasNoteWho(note);
+}
+
+/**
+ * Whether a note says who does it: names, or "All".
+ */
+export function hasNoteWho(note: Note): boolean {
+    return note.technicianIds.length > 0 || note.isForEveryone;
 }
 
 /**
@@ -231,7 +260,7 @@ export function hasBoardContent(board: Board): boolean {
 
     // A printed row's "what" is on every board, so only what the pharmacy added to the row counts.
     const hasNotes = board.notes.some(
-        (note) => (!note.isFixed && note.what.trim() !== '') || note.when.trim() !== '' || note.technicianIds.length > 0
+        (note) => (!note.isFixed && note.what.trim() !== '') || note.when.trim() !== '' || hasNoteWho(note)
     );
 
     return hasTimeSlots || hasPhlomometer || hasIc3Calls || hasNotes;

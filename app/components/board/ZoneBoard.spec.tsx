@@ -99,6 +99,35 @@ describe('ZoneBoard', () => {
         expect(board.notes[10]).toMatchObject({ what: 'Order supplies', technicianIds: [3] });
     });
 
+    it('gives a note to everyone, "All" in place of its names, until a name takes its place', async () => {
+        const { pharmacy, user } = renderApp({ prepare: addSampleTechnicians });
+        const assignPcp = () => screen.getByRole('button', { name: 'Assign a technician to PCP' });
+        const findPcp = () => pharmacy.getState().board.notes.find((note) => note.what === 'PCP');
+
+        await user.click(assignPcp());
+        await user.click(await screen.findByRole('menuitem', { name: 'Jane Doe (JD)' }));
+        await user.click(assignPcp());
+        await user.click(await screen.findByRole('menuitem', { name: 'All' }));
+        expect(findPcp()).toMatchObject({ technicianIds: [], isForEveryone: true });
+        expect(screen.getByRole('button', { name: 'All' })).toBeInTheDocument();
+
+        await user.click(assignPcp());
+        expect(screen.queryByRole('menuitem', { name: 'All' })).not.toBeInTheDocument();
+        await user.click(await screen.findByRole('menuitem', { name: 'Sam Lee' }));
+        expect(findPcp()).toMatchObject({ technicianIds: [2], isForEveryone: false });
+
+        // Taken off, it leaves the row with nobody.
+        await user.click(assignPcp());
+        await user.click(await screen.findByRole('menuitem', { name: 'All' }));
+        await user.click(within(screen.getByRole('button', { name: 'All' })).getByTestId('CancelIcon'));
+        expect(findPcp()).toMatchObject({ technicianIds: [], isForEveryone: false });
+
+        // A station is never for everyone.
+        await user.click(screen.getByRole('button', { name: OUT_WINDOW_FIRST_SLOT }));
+        expect(await screen.findByRole('menuitem', { name: 'Jane Doe (JD)' })).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', { name: 'All' })).not.toBeInTheDocument();
+    });
+
     it("adds rows for the pharmacy's own notes and removes them, the printed rows staying", async () => {
         const { pharmacy, user } = renderApp();
 
