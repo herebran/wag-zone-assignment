@@ -1,0 +1,10 @@
+{
+    "$schema": "./node_modules/wrangler/config-schema.json",
+    "name": "zone-assignment",
+    "compatibility_date": "2026-12-16",
+    // The site is its built files alone, with no script of its own to run.
+    "assets": { "directory": "./dist" },
+    "routes": [{ "pattern": "wagtool.com", "custom_domain": true }],
+    // A browser keeps the pharmacy's data under the address it was saved at, so the site has this one address only.
+    "workers_dev": false
+}
