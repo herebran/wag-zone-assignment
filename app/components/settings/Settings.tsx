@@ -8,6 +8,7 @@ import SectionCard from '@/components/elements/SectionCard';
 import Autogeneration from '@/components/settings/Autogeneration';
 import BoardSections from '@/components/settings/BoardSections';
 import OperatingHours from '@/components/settings/OperatingHours';
+import ResetAutogenerationButton from '@/components/settings/ResetAutogenerationButton';
 import usePharmacy from '@/hooks/usePharmacy';
 import usePharmacyState from '@/hooks/usePharmacyState';
 import { NAME_STYLES, ROSTER_ORDERS } from '@/lib/settings';
@@ -72,6 +73,7 @@ export default function Settings() {
             <SectionCard
                 title='Board generation'
                 description='Choose how "Generate from schedule" builds new boards. Changes only affect future boards.'
+                action={<ResetAutogenerationButton />}
             >
                 <Autogeneration />
             </SectionCard>

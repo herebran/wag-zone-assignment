@@ -9,18 +9,23 @@ export interface SectionCardProps {
 
     /** Shown under the title. Says what the panel's controls do. */
     description?: ReactNode;
+
+    /** A button for the whole panel, on the right of its title. */
+    action?: ReactNode;
     children: ReactNode;
 }
 
-export default function SectionCard({ title, description, children }: SectionCardProps) {
+export default function SectionCard({ title, description, action, children }: SectionCardProps) {
     return (
         <Card variant='outlined' component='section'>
             <CardHeader
                 title={title}
                 subheader={description}
+                action={action}
                 slotProps={{
                     title: { variant: 'subtitle1', component: 'h2', sx: { fontWeight: 700 } },
                     subheader: { variant: 'body2' },
+                    action: { sx: { m: 0, ml: 2, alignSelf: 'center' } },
                 }}
             />
             <Divider />

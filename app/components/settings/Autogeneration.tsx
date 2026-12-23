@@ -6,8 +6,8 @@
  */
 import {
     Box,
-    Button,
     Checkbox,
+    Divider,
     FormControlLabel,
     MenuItem,
     Paper,
@@ -22,8 +22,6 @@ import {
     TextField,
     Typography,
 } from '@mui/material';
-import { IconRestore } from '@tabler/icons-react';
-import { useSnackbar } from 'notistack';
 import { useId, type ReactNode } from 'react';
 import usePharmacy from '@/hooks/usePharmacy';
 import usePharmacyState from '@/hooks/usePharmacyState';
@@ -41,6 +39,7 @@ import {
     MINUTES_PER_HOUR,
     type ClockTime,
 } from '@/lib/times';
+import { SHEET_COLORS } from '@/theme';
 
 /** The delivery's times are whole hours, as the shifts are counted. */
 const HOURS: readonly ClockTime[] = ALL_TIMES.filter((time) => time.minutes % MINUTES_PER_HOUR === 0);
@@ -60,8 +59,8 @@ const ASSIGNEE_WIDTH = 250;
 /** The tasks' table scrolls sideways on a screen too narrow for its fields. */
 const TASKS_MIN_WIDTH = 860;
 
-/** The grey of the tasks' table head and of the lines under it. */
-const TASKS_SHADE = 'action.hover';
+/** The grey of the tasks' table head and of the lines under it, as the board's own tables have it. */
+const TASKS_SHADE = SHEET_COLORS.labelCell;
 
 /** The tasks a schedule gives out, in the order the sheet prints them. */
 const TASKS = [...GENERATED_TASKS].sort((a, b) => STANDARD_NOTES.indexOf(a) - STANDARD_NOTES.indexOf(b));
@@ -84,7 +83,6 @@ const ASSIGNEE_NOTES: readonly { term: string; text: string }[] = [
 
 export default function Autogeneration() {
     const pharmacy = usePharmacy();
-    const { enqueueSnackbar } = useSnackbar();
     const clockFormat = usePharmacyState((state) => state.settings.clockFormat);
     const autogeneration = usePharmacyState((state) => state.settings.autogeneration);
 
@@ -92,94 +90,131 @@ export default function Autogeneration() {
     const closeTime = usePharmacyState(({ settings }) => (settings.isOpenAllDay ? '24:00' : settings.closeTime));
     const tasksLabelId = useId();
 
-    const isDefault = JSON.stringify(autogeneration) === JSON.stringify(DEFAULT_SETTINGS.autogeneration);
-
     const change = (changes: Partial<AutogenerationSettings>) => {
         pharmacy.updateSettings({ autogeneration: { ...autogeneration, ...changes } });
     };
 
-    const restoreDefaults = () => {
-        pharmacy.updateSettings({ autogeneration: DEFAULT_SETTINGS.autogeneration });
-        enqueueSnackbar('Defaults restored');
-    };
-
     return (
-        <Stack spacing={3}>
-            <StretchFields
-                name='Lunch closure'
-                description='Skip scheduling time slots while the pharmacy is closed.'
-                isOn={autogeneration.hasLunch}
-                startLabel='Closes at'
-                endLabel='Reopens at'
-                startTime={autogeneration.lunchStartTime}
-                endTime={autogeneration.lunchEndTime}
-                times={ALL_TIMES}
-                clockFormat={clockFormat}
-                onToggle={(hasLunch) => change({ hasLunch })}
-                onChange={(lunchStartTime, lunchEndTime) => change({ lunchStartTime, lunchEndTime })}
-            />
-            <StretchFields
-                name='Delivery'
-                description='Keep one technician off regular workflow to handle delivery until the due time.'
-                isOn={autogeneration.hasDelivery}
-                startLabel='Delivery tech shift start'
-                endLabel='Delivery due time'
-                startTime={autogeneration.deliveryStartTime}
-                endTime={autogeneration.deliveryEndTime}
-                times={HOURS}
-                hasFixedEnd
-                clockFormat={clockFormat}
-                onToggle={(hasDelivery) => change({ hasDelivery })}
-                onChange={(deliveryStartTime, deliveryEndTime) => change({ deliveryStartTime, deliveryEndTime })}
+        <Stack spacing={3} divider={<Divider />}>
+            {/* Side by side where there is room. The line between them stands up then. */}
+            <Stack
+                direction={{ xs: 'column', lg: 'row' }}
+                spacing={3}
+                divider={
+                    <Divider
+                        sx={{
+                            alignSelf: 'stretch',
+                            height: 'auto',
+                            borderBottomWidth: { xs: 'thin', lg: 0 },
+                            borderRightWidth: { xs: 0, lg: 'thin' },
+                        }}
+                    />
+                }
             >
-                <FormControlLabel
-                    disableTypography
-                    disabled={!autogeneration.hasDelivery}
-                    control={
-                        <Checkbox
-                            checked={autogeneration.canEarlierShiftsTakeDelivery}
-                            onChange={(event) => change({ canEarlierShiftsTakeDelivery: event.target.checked })}
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <StretchFields
+                        name='Lunch closure'
+                        description='Skip scheduling time slots while the pharmacy is closed.'
+                        isOn={autogeneration.hasLunch}
+                        startLabel='Closes at'
+                        endLabel='Reopens at'
+                        startTime={autogeneration.lunchStartTime}
+                        endTime={autogeneration.lunchEndTime}
+                        times={ALL_TIMES}
+                        clockFormat={clockFormat}
+                        onToggle={(hasLunch) => change({ hasLunch })}
+                        onChange={(lunchStartTime, lunchEndTime) => change({ lunchStartTime, lunchEndTime })}
+                    />
+                </Box>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <StretchFields
+                        name='Delivery'
+                        description='Keep one technician off regular workflow to handle delivery until the due time.'
+                        isOn={autogeneration.hasDelivery}
+                        startLabel='Delivery tech shift start'
+                        endLabel='Delivery due time'
+                        startTime={autogeneration.deliveryStartTime}
+                        endTime={autogeneration.deliveryEndTime}
+                        times={HOURS}
+                        hasFixedEnd
+                        clockFormat={clockFormat}
+                        onToggle={(hasDelivery) => change({ hasDelivery })}
+                        onChange={(deliveryStartTime, deliveryEndTime) =>
+                            change({ deliveryStartTime, deliveryEndTime })
+                        }
+                    >
+                        <FormControlLabel
+                            disableTypography
+                            disabled={!autogeneration.hasDelivery}
+                            sx={{ alignItems: 'flex-start' }}
+                            control={
+                                <Checkbox
+                                    checked={autogeneration.canEarlierShiftsTakeDelivery}
+                                    onChange={(event) => change({ canEarlierShiftsTakeDelivery: event.target.checked })}
+                                    sx={{ mt: -0.75 }}
+                                />
+                            }
+                            label={
+                                <Stack component='span'>
+                                    <Typography
+                                        variant='body2'
+                                        component='span'
+                                        color={autogeneration.hasDelivery ? 'textPrimary' : 'textDisabled'}
+                                    >
+                                        Include earlier shifts
+                                    </Typography>
+                                    <Typography
+                                        variant='body2'
+                                        component='span'
+                                        color={autogeneration.hasDelivery ? 'textSecondary' : 'textDisabled'}
+                                    >
+                                        {describeDeliveryShifts(autogeneration, clockFormat)}
+                                    </Typography>
+                                </Stack>
+                            }
                         />
-                    }
-                    label={
-                        <Stack component='span'>
-                            <Typography
-                                variant='body2'
-                                component='span'
-                                color={autogeneration.hasDelivery ? 'textPrimary' : 'textDisabled'}
-                            >
-                                Include earlier shifts
-                            </Typography>
-                            <Typography
-                                variant='body2'
-                                component='span'
-                                color={autogeneration.hasDelivery ? 'textSecondary' : 'textDisabled'}
-                            >
-                                {describeDeliveryShifts(autogeneration, clockFormat)}
-                            </Typography>
-                        </Stack>
-                    }
-                />
-            </StretchFields>
+                    </StretchFields>
+                </Box>
+            </Stack>
             <Stack spacing={1.5}>
                 <Stack spacing={0.5}>
                     {/* As the lunch's and the delivery's above it. */}
                     <Typography id={tasksLabelId} variant='body2' sx={{ fontWeight: 700 }}>
                         Task due times & assignments
                     </Typography>
-                    <Typography variant='body2'>
+                    <Typography variant='body2' color='textSecondary'>
                         Shown in the "When" column under "Other notes and priorities." Relative times adjust to each
                         day's hours (e.g., 8 PM).
                     </Typography>
                 </Stack>
                 <Paper variant='outlined' sx={{ overflow: 'hidden' }}>
                     <TableContainer>
-                        <Table size='small' aria-labelledby={tasksLabelId} sx={{ minWidth: TASKS_MIN_WIDTH }}>
+                        <Table
+                            size='small'
+                            aria-labelledby={tasksLabelId}
+                            sx={{
+                                minWidth: TASKS_MIN_WIDTH,
+                                '& tbody tr:last-of-type td, & tbody tr:last-of-type th': { borderBottom: 0 },
+                            }}
+                        >
                             <TableHead>
-                                <TableRow sx={{ bgcolor: TASKS_SHADE, '& th': { color: 'text.secondary' } }}>
-                                    <TableCell>Task</TableCell>
-                                    <TableCell>Due time ("When")</TableCell>
-                                    <TableCell>Assigned to</TableCell>
+                                <TableRow
+                                    sx={{
+                                        bgcolor: TASKS_SHADE,
+                                        '& th': {
+                                            color: 'text.secondary',
+                                            fontSize: '0.72rem',
+                                            fontWeight: 700,
+                                            letterSpacing: '0.04em',
+                                            textTransform: 'uppercase',
+                                            py: 1,
+                                        },
+                                    }}
+                                >
+                                    {/* Set widths, so a custom text opening in a row moves no other column. */}
+                                    <TableCell sx={{ width: '18%' }}>Task</TableCell>
+                                    <TableCell sx={{ width: '52%' }}>Due time ("When")</TableCell>
+                                    <TableCell sx={{ width: '30%' }}>Assigned to</TableCell>
                                 </TableRow>
                             </TableHead>
                             <TableBody>
@@ -202,6 +237,7 @@ export default function Autogeneration() {
                             </TableBody>
                         </Table>
                     </TableContainer>
+                    <Divider />
                     <Stack spacing={0.5} sx={{ px: 2, py: 1.5, bgcolor: TASKS_SHADE }}>
                         {ASSIGNEE_NOTES.map(({ term, text }) => (
                             <Typography key={term} variant='body2' color='textSecondary'>
@@ -214,16 +250,6 @@ export default function Autogeneration() {
                     </Stack>
                 </Paper>
             </Stack>
-            <Button
-                variant='outlined'
-                size='small'
-                startIcon={<IconRestore />}
-                disabled={isDefault}
-                onClick={restoreDefaults}
-                sx={{ alignSelf: 'flex-start' }}
-            >
-                Reset to defaults
-            </Button>
         </Stack>
     );
 }
@@ -407,16 +433,20 @@ function StretchFields({
     };
 
     return (
-        <Stack spacing={1.5}>
+        <Stack spacing={1.75}>
+            {/* The switch level with the name, not between it and the line under it. */}
             <FormControlLabel
                 disableTypography
-                control={<Switch checked={isOn} onChange={(event) => onToggle(event.target.checked)} />}
+                sx={{ alignItems: 'flex-start' }}
+                control={
+                    <Switch checked={isOn} onChange={(event) => onToggle(event.target.checked)} sx={{ mt: -0.5 }} />
+                }
                 label={
                     <Stack component='span'>
                         <Typography variant='body2' component='span' sx={{ fontWeight: 700 }}>
                             {name}
                         </Typography>
-                        <Typography variant='body2' component='span'>
+                        <Typography variant='body2' component='span' color='textSecondary'>
                             {description}
                         </Typography>
                     </Stack>
