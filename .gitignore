@@ -4,6 +4,9 @@ dist/
 dev-dist/
 *.tsbuildinfo
 
+# Wrangler's local state
+.wrangler/
+
 # Test output
 test-results/
 playwright-report/
