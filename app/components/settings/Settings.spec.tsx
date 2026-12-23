@@ -170,29 +170,31 @@ describe('Settings', () => {
         expect(screen.getByRole('combobox', { name: 'Closes at' })).toHaveAttribute('aria-disabled', 'true');
         expect(screen.getByRole('combobox', { name: 'Delivery due time' })).toHaveAttribute('aria-disabled', 'true');
         expect(screen.getByRole('checkbox', { name: /^Include earlier shifts/ })).toBeDisabled();
-        expect(screen.getByRole('combobox', { name: 'OOS/PFL' })).toHaveAttribute('aria-disabled', 'true');
-        expect(screen.getByRole('combobox', { name: 'MQ' })).not.toHaveAttribute('aria-disabled');
+        expect(screen.getByRole('combobox', { name: 'OOS/PFL due time' })).toHaveAttribute('aria-disabled', 'true');
+        expect(screen.getByRole('combobox', { name: 'OOS/PFL assigned to' })).not.toHaveAttribute('aria-disabled');
+        expect(screen.getByRole('combobox', { name: 'MQ due time' })).not.toHaveAttribute('aria-disabled');
     });
 
-    it("takes when each task is due from a list, or as a text of the pharmacy's own", async () => {
+    it("takes when each task is due and who it goes to from lists, or the when as a text of the pharmacy's own", async () => {
         const { pharmacy, user } = await openSettings();
-        const tasks = screen.getByRole('group', { name: 'Task due times' });
-        const findDue = (name: string) => within(tasks).getByRole('combobox', { name });
+        const tasks = screen.getByRole('table', { name: 'Task due times & assignments' });
+        const findDue = (name: string) => within(tasks).getByRole('combobox', { name: `${name} due time` });
+        const findAssignee = (name: string) => within(tasks).getByRole('combobox', { name: `${name} assigned to` });
         const findText = (name: string) =>
             within(tasks).getByRole<HTMLInputElement>('textbox', { name: `${name} display label` });
-        const findTasks = () => pharmacy.getState().settings.autogeneration.tasks;
+        const findAutogeneration = () => pharmacy.getState().settings.autogeneration;
         const listChoices = async () => (await screen.findAllByRole('option')).map((option) => option.textContent);
-        const choose = async (name: string, due: string) => {
-            await user.click(findDue(name));
-            await user.click(await screen.findByRole('option', { name: due }));
+        const choose = async (combobox: HTMLElement, choice: string) => {
+            await user.click(combobox);
+            await user.click(await screen.findByRole('option', { name: choice }));
         };
         const restore = screen.getByRole('button', { name: 'Reset to defaults' });
 
         // In the order of the sheet. A task that has a text of its own has it beside the list.
         const names = ['Exception counts', 'WCB/CMD', 'PCP', 'OOS/PFL', 'TPR', 'Deletes', 'MQ', 'MSC'];
-        const dues = within(tasks).getAllByRole('combobox');
-        expect(names.map((name) => dues.indexOf(findDue(name)))).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
-        expect(dues.map((due) => due.textContent)).toEqual([
+        const rows = within(tasks).getAllByRole('row').slice(1);
+        expect(rows.map((row) => within(row).getByRole('rowheader').textContent)).toEqual(names);
+        expect(names.map((name) => findDue(name).textContent)).toEqual([
             'Delivery due time',
             'Custom',
             '1 hour before closing',
@@ -204,17 +206,39 @@ describe('Settings', () => {
         ]);
         expect(within(tasks).getAllByRole('textbox')).toHaveLength(3);
         expect(['WCB/CMD', 'MQ', 'MSC'].map((name) => findText(name).value)).toEqual(['Morning', 'Opening', 'Opening']);
-        expect(findDue('MQ')).toHaveAccessibleDescription('Assigned to: All openers');
+        expect(names.map((name) => findAssignee(name).textContent)).toEqual([
+            'Delivery technician',
+            '1 morning technician',
+            'All technicians on shift',
+            'Delivery technician',
+            'Split across technicians',
+            'Split across technicians',
+            'All openers',
+            '1 opener',
+        ]);
+        expect(screen.getByText(/assigns every scheduled technician/)).toBeInTheDocument();
         expect(restore).toBeDisabled();
 
-        // PCP is shared in turn, or goes to everyone, written "All". No other task has the choice.
-        const everyone = within(tasks).getByRole('checkbox', { name: 'Assign to all' });
-        expect(within(tasks).getAllByRole('checkbox')).toEqual([everyone]);
-        expect(everyone).not.toBeChecked();
-        expect(findDue('PCP')).toHaveAccessibleDescription('Assigned to: All technicians (shared)');
-        await user.click(everyone);
-        expect(pharmacy.getState().settings.autogeneration.isPcpForEveryone).toBe(true);
-        expect(findDue('PCP')).toHaveAccessibleDescription('Assigned to: Everyone, written "All"');
+        // Any task can go to any of them.
+        await user.click(findAssignee('PCP'));
+        expect(await listChoices()).toEqual([
+            'Delivery technician',
+            'All openers',
+            '1 opener',
+            '1 morning technician',
+            'Split across technicians',
+            '1 technician',
+            '2 technicians',
+            '3 technicians',
+            'All technicians on shift',
+        ]);
+        await user.click(screen.getByRole('option', { name: 'Split across technicians' }));
+        await choose(findAssignee('TPR'), '2 technicians');
+        expect(findAutogeneration().assignees).toEqual({
+            ...DEFAULT_SETTINGS.autogeneration.assignees,
+            PCP: 'shared',
+            TPR: 'twoTechnicians',
+        });
 
         // Any task can be due before closing, or as a text says. Only a task of the delivery can be due with it.
         await user.click(findDue('PCP'));
@@ -231,20 +255,28 @@ describe('Settings', () => {
         expect((await listChoices())[0]).toBe('Delivery due time');
         await user.click(screen.getByRole('option', { name: 'At closing' }));
 
+        // A task given to the delivery can be due with it. One given to someone else stays so until changed.
+        await choose(findAssignee('Deletes'), 'Delivery technician');
+        await user.click(findDue('Deletes'));
+        expect((await listChoices())[0]).toBe('Delivery due time');
+        await user.click(screen.getByRole('option', { name: '1 hour before closing' }));
+        await choose(findAssignee('Exception counts'), '1 opener');
+        expect(findDue('Exception counts')).toHaveTextContent('Delivery due time');
+
         // The pharmacy's own text is typed beside the list. A task that had none starts with an empty one, which
         // writes nothing.
-        await choose('TPR', 'Custom');
+        await choose(findDue('TPR'), 'Custom');
         expect(findText('TPR')).toHaveValue('');
 
         // An empty text shows an example, with the hour the pharmacy closes.
         expect(findText('TPR')).toHaveAttribute('placeholder', 'e.g., 10 PM or Opening');
-        await choose('Deletes', 'Custom');
+        await choose(findDue('Deletes'), 'Custom');
         await user.type(findText('Deletes'), 'All day');
         await user.clear(findText('MSC'));
         await user.type(findText('MSC'), 'By 10 AM');
-        await choose('MQ', '3 hours before closing');
+        await choose(findDue('MQ'), '3 hours before closing');
         expect(within(tasks).queryByRole('textbox', { name: 'MQ display label' })).not.toBeInTheDocument();
-        expect(findTasks()).toEqual({
+        expect(findAutogeneration().tasks).toEqual({
             ...DEFAULT_SETTINGS.autogeneration.tasks,
             PCP: { due: 'closing', minutesBeforeClosing: 120 },
             'OOS/PFL': { due: 'closing', minutesBeforeClosing: 0 },
@@ -255,17 +287,20 @@ describe('Settings', () => {
         });
 
         // A task that has a text by default starts with it again, and one of the delivery can be due with it again.
-        await choose('MQ', 'Custom');
+        await choose(findDue('MQ'), 'Custom');
         expect(findText('MQ')).toHaveValue('Opening');
-        await choose('OOS/PFL', 'Delivery due time');
-        expect(findTasks()).toMatchObject({ MQ: { due: 'text', when: 'Opening' }, 'OOS/PFL': { due: 'delivery' } });
+        await choose(findDue('OOS/PFL'), 'Delivery due time');
+        expect(findAutogeneration().tasks).toMatchObject({
+            MQ: { due: 'text', when: 'Opening' },
+            'OOS/PFL': { due: 'delivery' },
+        });
 
         await user.click(restore);
         expect(await screen.findByText('Defaults restored')).toBeInTheDocument();
-        expect(pharmacy.getState().settings.autogeneration).toEqual(DEFAULT_SETTINGS.autogeneration);
+        expect(findAutogeneration()).toEqual(DEFAULT_SETTINGS.autogeneration);
         expect(findDue('PCP')).toHaveTextContent('1 hour before closing');
+        expect(findAssignee('PCP')).toHaveTextContent('All technicians on shift');
         expect(findText('MSC')).toHaveValue('Opening');
-        expect(everyone).not.toBeChecked();
         expect(restore).toBeDisabled();
     });
 

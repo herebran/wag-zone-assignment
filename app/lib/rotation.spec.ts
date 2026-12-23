@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { createBlankBoard, createNote } from '@/lib/board';
-import type { AutogenerationSettings, Board, TaskSettings, TimeSlot, ZoneKey } from '@/lib/records';
+import type {
+    AutogenerationSettings,
+    Board,
+    TaskAssignee,
+    TaskName,
+    TaskSettings,
+    TimeSlot,
+    ZoneKey,
+} from '@/lib/records';
 import {
     fillBoardFromShifts,
     findDayHours,
@@ -65,6 +73,16 @@ const WEEKEND: readonly WorkShift[] = [
 function configure(changes: Partial<AutogenerationSettings>): RotationOptions {
     return { ...OPTIONS, autogeneration: { ...AUTOGENERATION, ...changes } };
 }
+
+/**
+ * The options of a pharmacy that gives some tasks to others than by default.
+ */
+function assign(changes: Partial<Record<TaskName, TaskAssignee>>): RotationOptions {
+    return configure({ assignees: { ...AUTOGENERATION.assignees, ...changes } });
+}
+
+/** PCP split across the technicians with TPR and Deletes, as it was by default before it went to everyone. */
+const SPLIT_PCP: Partial<Record<TaskName, TaskAssignee>> = { PCP: 'shared' };
 
 /**
  * A task that has the pharmacy's own text under "When".
@@ -607,13 +625,14 @@ describe('rotation', () => {
 
         expect(findTask(rotation, 'MQ')).toMatchObject({ when: 'By 10 AM', technicianIds: [1, 2] });
         expect(findTask(rotation, 'WCB/CMD')?.when).toBe('Morning');
-        expect(findTask(rotation, 'PCP')).toMatchObject({ when: 'All day', technicianIds: [1, 4] });
+        expect(findTask(rotation, 'PCP')).toMatchObject({ when: 'All day', isForEveryone: true });
         expect(findTask(rotation, 'OOS/PFL')).toMatchObject({ when: 'After lunch', technicianIds: [5] });
 
         // An empty text writes nothing, and the task is still given out.
-        expect(findTask(rotation, 'MSC')).toMatchObject({ when: '', technicianIds: [2] });
+        expect(findTask(rotation, 'MSC')?.when).toBe('');
+        expect(findTask(rotation, 'MSC')?.technicianIds).toHaveLength(1);
         expect(findTask(rotation, 'TPR')?.when).toBe('');
-        expect(findTask(rotation, 'TPR')?.technicianIds).toHaveLength(2);
+        expect(findTask(rotation, 'TPR')?.technicianIds).toHaveLength(3);
 
         // The tasks left as they were keep the time they are due.
         expect(findTask(rotation, 'Exception counts')).toMatchObject({ when: '4 PM', technicianIds: [5] });
@@ -630,7 +649,7 @@ describe('rotation', () => {
     });
 
     it('gives the openers MQ and one of them MSC, and a morning person who is not on PCP has WCB/CMD', () => {
-        const rotation = plan(WEEKDAY);
+        const rotation = plan(WEEKDAY, assign(SPLIT_PCP));
         const pcp = findTask(rotation, 'PCP')!.technicianIds;
         const [msc] = findTask(rotation, 'MSC')!.technicianIds;
         const [wcb] = findTask(rotation, 'WCB/CMD')!.technicianIds;
@@ -646,8 +665,8 @@ describe('rotation', () => {
         expect(findTask(rotation, 'WCB/CMD')?.when).toBe('Morning');
     });
 
-    it('shares PCP, TPR and Deletes between everyone, the earliest in starting on PCP', () => {
-        const rotation = plan(WEEKDAY);
+    it('splits PCP, TPR and Deletes across everyone where PCP is split too, the earliest in starting on PCP', () => {
+        const rotation = plan(WEEKDAY, assign(SPLIT_PCP));
         const teams = ['PCP', 'TPR', 'Deletes'].map((what) => findTask(rotation, what)!);
 
         expect(teams.map((task) => task.technicianIds.length)).toEqual([2, 2, 2]);
@@ -655,18 +674,17 @@ describe('rotation', () => {
         expect([1, 2]).toContain(teams[0].technicianIds[0]);
 
         // One technician has all three, and nobody is left for WCB/CMD.
-        const alone = plan([createShift(1, '09:00', '13:00')]);
+        const alone = plan([createShift(1, '09:00', '13:00')], assign(SPLIT_PCP));
         expect(['PCP', 'TPR', 'Deletes'].map((what) => findTask(alone, what)?.technicianIds)).toEqual([[1], [1], [1]]);
         expect(findTask(alone, 'WCB/CMD')).toMatchObject({ when: '', technicianIds: [] });
     });
 
-    it('gives PCP to everyone, written "All", where the settings say, and shares TPR and Deletes out', () => {
-        const options = configure({ isPcpForEveryone: true });
-        const rotation = plan(WEEKDAY, options);
+    it('gives PCP to everyone by default, written "All", and splits TPR and Deletes across everyone', () => {
+        const rotation = plan(WEEKDAY);
 
         expect(findTask(rotation, 'PCP')).toEqual({
             what: 'PCP',
-            when: findTask(plan(WEEKDAY), 'PCP')?.when,
+            when: '8 PM',
             technicianIds: [],
             isForEveryone: true,
         });
@@ -678,14 +696,79 @@ describe('rotation', () => {
         expect([1, 2]).toContain(findTask(rotation, 'MSC')!.technicianIds[0]);
         expect([3, 4]).toContain(findTask(rotation, 'WCB/CMD')!.technicianIds[0]);
 
-        // The board's PCP row says "All", and has names again once generated with the setting off.
+        // The board's PCP row says "All", and has names again once generated with PCP split.
         const findPcp = (board: Board) => board.notes.find((note) => note.what === 'PCP');
-        const filled = fillBoardFromShifts(createBlankBoard(), WEEKDAY, options);
+        const filled = fillBoardFromShifts(createBlankBoard(), WEEKDAY, OPTIONS);
         expect(findPcp(filled)).toMatchObject({ technicianIds: [], isForEveryone: true });
-        expect(findPcp(fillBoardFromShifts(filled, WEEKDAY, OPTIONS))).toMatchObject({
-            technicianIds: findTask(plan(WEEKDAY), 'PCP')?.technicianIds,
+        expect(findPcp(fillBoardFromShifts(filled, WEEKDAY, assign(SPLIT_PCP)))).toMatchObject({
+            technicianIds: findTask(plan(WEEKDAY, assign(SPLIT_PCP)), 'PCP')?.technicianIds,
             isForEveryone: false,
         });
+    });
+
+    it('gives a task to a number of technicians, one from each part of the day, the least busy of it', () => {
+        const byCount = plan(
+            WEEKDAY,
+            assign({ ...SPLIT_PCP, MSC: 'oneTechnician', TPR: 'twoTechnicians', MQ: 'threeTechnicians' })
+        );
+        const [msc, tpr, mq] = ['MSC', 'TPR', 'MQ'].map((what) => findTask(byCount, what)!.technicianIds);
+
+        expect(msc).toHaveLength(1);
+        expect(mq).toHaveLength(3);
+        expect(tpr).toHaveLength(2);
+
+        // In order of their start: 1 and 2 at 8:45, then 3 to 6. The first of two from each half of the day, the
+        // first of three from each third.
+        expect([1, 2, 3]).toContain(tpr[0]);
+        expect([4, 5, 6]).toContain(tpr[1]);
+        expect([1, 2]).toContain(mq[0]);
+        expect([3, 4]).toContain(mq[1]);
+        expect([5, 6]).toContain(mq[2]);
+
+        // TPR left the share, so PCP and Deletes share everyone between them.
+        const shared = ['PCP', 'Deletes'].map((what) => findTask(byCount, what)!.technicianIds);
+        expect(shared.flat().sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6]);
+
+        // With PCP the only one shared, everyone has it, and WCB/CMD still goes to a morning person.
+        const pcpAlone = plan(WEEKDAY, assign({ ...SPLIT_PCP, TPR: 'twoTechnicians', Deletes: 'twoTechnicians' }));
+        expect(findTask(pcpAlone, 'PCP')?.technicianIds).toHaveLength(6);
+        expect([3, 4]).toContain(findTask(pcpAlone, 'WCB/CMD')!.technicianIds[0]);
+
+        // More than are in: everyone there.
+        const alone = plan([createShift(1, '09:00', '13:00')], assign({ TPR: 'threeTechnicians' }));
+        expect(findTask(alone, 'TPR')?.technicianIds).toEqual([1]);
+    });
+
+    it('shares a task in turn with every other set so, and gives any task to any of the groups', () => {
+        // MSC joins the share. It is given out before PCP, so the earliest in starts on it.
+        const moreShared = plan(WEEKDAY, assign({ ...SPLIT_PCP, MSC: 'shared' }));
+        const teams = ['MSC', 'PCP', 'TPR', 'Deletes'].map((what) => findTask(moreShared, what)!.technicianIds);
+        expect(teams.map((team) => team.length)).toEqual([2, 2, 1, 1]);
+        expect(teams.flat().sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6]);
+        expect([1, 2]).toContain(teams[0][0]);
+
+        // Nothing shared at all, and the delivery's tasks to the openers and a morning person.
+        const unshared = plan(
+            WEEKDAY,
+            assign({
+                PCP: 'oneTechnician',
+                TPR: 'oneTechnician',
+                Deletes: 'oneTechnician',
+                'Exception counts': 'openers',
+                'OOS/PFL': 'morning',
+            })
+        );
+        expect(['PCP', 'TPR', 'Deletes'].map((what) => findTask(unshared, what)!.technicianIds.length)).toEqual([
+            1, 1, 1,
+        ]);
+        expect([...findTask(unshared, 'Exception counts')!.technicianIds].sort((a, b) => a - b)).toEqual([1, 2]);
+        expect([3, 4]).toContain(findTask(unshared, 'OOS/PFL')!.technicianIds[0]);
+
+        // Still due with the delivery, by whoever has it. A day with no delivery has no such time.
+        expect(findTask(unshared, 'Exception counts')?.when).toBe('4 PM');
+        const weekend = plan(WEEKEND, assign({ 'Exception counts': 'openers' }));
+        expect(findTask(weekend, 'Exception counts')?.when).toBe('');
+        expect(findTask(weekend, 'Exception counts')?.technicianIds).toHaveLength(3);
     });
 
     it('has a task due before the pharmacy closes, or before the day ends if that is sooner', () => {

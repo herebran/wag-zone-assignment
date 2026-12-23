@@ -1,7 +1,7 @@
 /**
  * What "Generate from schedule" goes by to work out a day: when the pharmacy closes for lunch, which shift is in charge
- * of its delivery and when that is due, whether an earlier shift can have it, when each task it gives out is due, and
- * whether PCP goes to everyone.
+ * of its delivery and when that is due, whether an earlier shift can have it, and when each task it gives out is due
+ * and who it goes to.
  * A change counts for the boards generated after it. A board already generated stays as it is.
  */
 import {
@@ -9,11 +9,16 @@ import {
     Button,
     Checkbox,
     FormControlLabel,
-    FormHelperText,
-    FormLabel,
     MenuItem,
+    Paper,
     Stack,
     Switch,
+    Table,
+    TableBody,
+    TableCell,
+    TableContainer,
+    TableHead,
+    TableRow,
     TextField,
     Typography,
 } from '@mui/material';
@@ -23,15 +28,9 @@ import { useId, type ReactNode } from 'react';
 import usePharmacy from '@/hooks/usePharmacy';
 import usePharmacyState from '@/hooks/usePharmacyState';
 import { STANDARD_NOTES } from '@/lib/board';
-import type { AutogenerationSettings, ClockFormat, TaskSettings } from '@/lib/records';
-import { GENERATED_TASKS, type GeneratedTask } from '@/lib/rotation';
-import {
-    DEFAULT_SETTINGS,
-    describeBeforeClosing,
-    EVERYONE_HINT,
-    MINUTES_BEFORE_CLOSING,
-    TASK_RULE_HINTS,
-} from '@/lib/settings';
+import type { AutogenerationSettings, ClockFormat, TaskAssignee, TaskName, TaskSettings } from '@/lib/records';
+import { GENERATED_TASKS } from '@/lib/rotation';
+import { DEFAULT_SETTINGS, describeBeforeClosing, MINUTES_BEFORE_CLOSING, TASK_ASSIGNEES } from '@/lib/settings';
 import {
     ALL_TIMES,
     findTime,
@@ -53,10 +52,35 @@ const FIELD_WIDTH = 200;
 const DUE_WIDTH = 250;
 
 /** Wide enough for the longest example an empty text shows, "e.g., 12:45 AM or Opening". */
-const TEXT_MIN_WIDTH = 230;
+const TEXT_WIDTH = 230;
+
+/** Wide enough for the longest choice of who, "All technicians on shift". */
+const ASSIGNEE_WIDTH = 250;
+
+/** The tasks' table scrolls sideways on a screen too narrow for its fields. */
+const TASKS_MIN_WIDTH = 860;
+
+/** The grey of the tasks' table head and of the lines under it. */
+const TASKS_SHADE = 'action.hover';
 
 /** The tasks a schedule gives out, in the order the sheet prints them. */
-const TASKS = [...GENERATED_TASKS].sort((a, b) => STANDARD_NOTES.indexOf(a.what) - STANDARD_NOTES.indexOf(b.what));
+const TASKS = [...GENERATED_TASKS].sort((a, b) => STANDARD_NOTES.indexOf(a) - STANDARD_NOTES.indexOf(b));
+
+/** Under the tasks: what the choices of who that are not plain from their names do. */
+const ASSIGNEE_NOTES: readonly { term: string; text: string }[] = [
+    {
+        term: 'Split across technicians',
+        text: "divides the day's technicians evenly across all tasks with this setting, so each technician gets one.",
+    },
+    {
+        term: '1, 2, or 3 technicians',
+        text: 'picks technicians with the fewest tasks that day, spread from earliest to latest shift.',
+    },
+    {
+        term: 'All technicians on shift',
+        text: 'assigns every scheduled technician for that day (pharmacists excluded) and displays as "All".',
+    },
+];
 
 export default function Autogeneration() {
     const pharmacy = usePharmacy();
@@ -139,49 +163,56 @@ export default function Autogeneration() {
             </StretchFields>
             <Stack spacing={1.5}>
                 <Stack spacing={0.5}>
-                    <FormLabel id={tasksLabelId}>Task due times</FormLabel>
-                    <Typography variant='body2' color='textSecondary'>
+                    {/* As the lunch's and the delivery's above it. */}
+                    <Typography id={tasksLabelId} variant='body2' sx={{ fontWeight: 700 }}>
+                        Task due times & assignments
+                    </Typography>
+                    <Typography variant='body2'>
                         Shown in the "When" column under "Other notes and priorities." Relative times adjust to each
                         day's hours (e.g., 8 PM).
                     </Typography>
                 </Stack>
-                <Box
-                    role='group'
-                    aria-labelledby={tasksLabelId}
-                    sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' }, gap: 2 }}
-                >
-                    {TASKS.map((task) => {
-                        const isPcp = task.what === 'PCP';
-
-                        return (
-                            <TaskFields
-                                key={task.what}
-                                task={task}
-                                settings={autogeneration.tasks[task.what]}
-                                hint={isPcp && autogeneration.isPcpForEveryone ? EVERYONE_HINT : undefined}
-                                closingTime={formatShortTime(closeTime, clockFormat)}
-                                isDisabled={task.rule === 'delivery' && !autogeneration.hasDelivery}
-                                onChange={(settings) =>
-                                    change({ tasks: { ...autogeneration.tasks, [task.what]: settings } })
-                                }
-                            >
-                                {isPcp && (
-                                    <FormControlLabel
-                                        label='Assign to all'
-                                        control={
-                                            <Checkbox
-                                                size='small'
-                                                checked={autogeneration.isPcpForEveryone}
-                                                onChange={(event) => change({ isPcpForEveryone: event.target.checked })}
-                                            />
+                <Paper variant='outlined' sx={{ overflow: 'hidden' }}>
+                    <TableContainer>
+                        <Table size='small' aria-labelledby={tasksLabelId} sx={{ minWidth: TASKS_MIN_WIDTH }}>
+                            <TableHead>
+                                <TableRow sx={{ bgcolor: TASKS_SHADE, '& th': { color: 'text.secondary' } }}>
+                                    <TableCell>Task</TableCell>
+                                    <TableCell>Due time ("When")</TableCell>
+                                    <TableCell>Assigned to</TableCell>
+                                </TableRow>
+                            </TableHead>
+                            <TableBody>
+                                {TASKS.map((what) => (
+                                    <TaskRow
+                                        key={what}
+                                        what={what}
+                                        settings={autogeneration.tasks[what]}
+                                        assignee={autogeneration.assignees[what]}
+                                        closingTime={formatShortTime(closeTime, clockFormat)}
+                                        hasDelivery={autogeneration.hasDelivery}
+                                        onChange={(settings) =>
+                                            change({ tasks: { ...autogeneration.tasks, [what]: settings } })
                                         }
-                                        slotProps={{ typography: { variant: 'body2' } }}
+                                        onAssign={(assignee) =>
+                                            change({ assignees: { ...autogeneration.assignees, [what]: assignee } })
+                                        }
                                     />
-                                )}
-                            </TaskFields>
-                        );
-                    })}
-                </Box>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    </TableContainer>
+                    <Stack spacing={0.5} sx={{ px: 2, py: 1.5, bgcolor: TASKS_SHADE }}>
+                        {ASSIGNEE_NOTES.map(({ term, text }) => (
+                            <Typography key={term} variant='body2' color='textSecondary'>
+                                <Box component='strong' sx={{ color: 'text.primary' }}>
+                                    {term}
+                                </Box>{' '}
+                                {text}
+                            </Typography>
+                        ))}
+                    </Stack>
+                </Paper>
             </Stack>
             <Button
                 variant='outlined'
@@ -211,33 +242,33 @@ function describeDeliveryShifts(autogeneration: AutogenerationSettings, clockFor
     return `Technicians starting at or before ${shiftStart} (and staying through ${dueTime}) rotate.`;
 }
 
-interface TaskFieldsProps {
-    task: GeneratedTask;
+interface TaskRowProps {
+    what: TaskName;
     settings: TaskSettings;
-
-    /** Who it goes to, where that is not its rule's: PCP for everyone. */
-    hint?: string;
+    assignee: TaskAssignee;
 
     /** When the pharmacy closes, as a board writes it: "10 PM". The example an empty text shows. */
     closingTime: string;
-    isDisabled: boolean;
+    hasDelivery: boolean;
     onChange: (settings: TaskSettings) => void;
-
-    /** More choices about it, under the hint. */
-    children?: ReactNode;
+    onAssign: (assignee: TaskAssignee) => void;
 }
 
 /**
- * When one task is due: a time picked from a list, or the pharmacy's own text, typed beside the list.
+ * One task: when it is due, a time picked from a list or the pharmacy's own text typed beside it, and who it goes to.
  */
-function TaskFields({ task, settings, hint, closingTime, isDisabled, onChange, children }: TaskFieldsProps) {
-    const hintId = useId();
+function TaskRow({ what, settings, assignee, closingTime, hasDelivery, onChange, onAssign }: TaskRowProps) {
+    // A task for whoever has the delivery has nobody while there is none, so its time greys out.
+    const isDisabled = assignee === 'delivery' && !hasDelivery;
+
+    // Due with the delivery is for its tasks, and stays offered while chosen.
+    const isDeliveryOffered = assignee === 'delivery' || settings.due === 'delivery';
 
     // What the list holds for a time before closing is its minutes.
     const chosen = settings.due === 'closing' ? String(settings.minutesBeforeClosing) : settings.due;
 
     // A custom text starts as the text the task has by default, where it has one: "Opening".
-    const defaults = DEFAULT_SETTINGS.autogeneration.tasks[task.what];
+    const defaults = DEFAULT_SETTINGS.autogeneration.tasks[what];
     const choose = (choice: string) => {
         if (choice === 'delivery') {
             onChange({ due: 'delivery' });
@@ -248,51 +279,73 @@ function TaskFields({ task, settings, hint, closingTime, isDisabled, onChange, c
         }
     };
 
+    const assign = (value: string) => {
+        const choice = TASK_ASSIGNEES.find((candidate) => candidate.value === value);
+        if (choice) {
+            onAssign(choice.value);
+        }
+    };
+
     return (
-        <Stack>
-            <Stack direction='row' spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+        <TableRow sx={{ '& td, & th': { py: 1.25 } }}>
+            <TableCell component='th' scope='row' sx={{ fontWeight: 700 }}>
+                {what}
+            </TableCell>
+            <TableCell>
+                <Stack direction='row' spacing={1.5}>
+                    <TextField
+                        select
+                        size='small'
+                        value={chosen}
+                        disabled={isDisabled}
+                        onChange={(event) => choose(event.target.value)}
+                        slotProps={{ htmlInput: { 'aria-label': `${what} due time` } }}
+                        sx={{ width: DUE_WIDTH }}
+                    >
+                        {isDeliveryOffered && <MenuItem value='delivery'>Delivery due time</MenuItem>}
+                        {MINUTES_BEFORE_CLOSING.map((minutes) => (
+                            <MenuItem key={minutes} value={String(minutes)}>
+                                {describeBeforeClosing(minutes)}
+                            </MenuItem>
+                        ))}
+                        <MenuItem value='text'>Custom</MenuItem>
+                    </TextField>
+                    {settings.due === 'text' && (
+                        <TextField
+                            size='small'
+                            label='Display label'
+                            value={settings.when}
+                            placeholder={`e.g., ${closingTime} or Opening`}
+                            autoComplete='off'
+                            disabled={isDisabled}
+                            onChange={(event) => onChange({ due: 'text', when: event.target.value })}
+                            slotProps={{
+                                // Up on the border while empty too, like the list's, so the example shows.
+                                inputLabel: { shrink: true },
+                                htmlInput: { 'aria-label': `${what} display label` },
+                            }}
+                            sx={{ width: TEXT_WIDTH }}
+                        />
+                    )}
+                </Stack>
+            </TableCell>
+            <TableCell>
                 <TextField
                     select
                     size='small'
-                    label={task.what}
-                    value={chosen}
-                    disabled={isDisabled}
-                    onChange={(event) => choose(event.target.value)}
-                    slotProps={{ select: { SelectDisplayProps: { 'aria-describedby': hintId } } }}
-                    sx={{ width: DUE_WIDTH }}
+                    value={assignee}
+                    onChange={(event) => assign(event.target.value)}
+                    slotProps={{ htmlInput: { 'aria-label': `${what} assigned to` } }}
+                    sx={{ width: ASSIGNEE_WIDTH }}
                 >
-                    {task.rule === 'delivery' && <MenuItem value='delivery'>Delivery due time</MenuItem>}
-                    {MINUTES_BEFORE_CLOSING.map((minutes) => (
-                        <MenuItem key={minutes} value={String(minutes)}>
-                            {describeBeforeClosing(minutes)}
+                    {TASK_ASSIGNEES.map((choice) => (
+                        <MenuItem key={choice.value} value={choice.value}>
+                            {choice.label}
                         </MenuItem>
                     ))}
-                    <MenuItem value='text'>Custom</MenuItem>
                 </TextField>
-                {settings.due === 'text' && (
-                    <TextField
-                        size='small'
-                        label='Display label'
-                        value={settings.when}
-                        placeholder={`e.g., ${closingTime} or Opening`}
-                        autoComplete='off'
-                        disabled={isDisabled}
-                        onChange={(event) => onChange({ due: 'text', when: event.target.value })}
-                        slotProps={{
-                            // Up on the border while empty too, like the list's, so the example shows.
-                            inputLabel: { shrink: true },
-                            htmlInput: { 'aria-label': `${task.what} display label` },
-                        }}
-                        sx={{ flex: 1, minWidth: TEXT_MIN_WIDTH, maxWidth: DUE_WIDTH }}
-                    />
-                )}
-            </Stack>
-            {/* Under both fields, so the text stays next to its list on a narrow screen. */}
-            <FormHelperText id={hintId} variant='outlined' disabled={isDisabled}>
-                {hint ?? TASK_RULE_HINTS[task.rule]}
-            </FormHelperText>
-            {children}
-        </Stack>
+            </TableCell>
+        </TableRow>
     );
 }
 

@@ -2,8 +2,15 @@
  * The settings a pharmacy starts with, and the label and hint of each choice on the Settings tab.
  */
 import { formatDuration } from 'date-fns';
-import type { ClockFormat, ExportStyle, NameStyle, RosterOrder, Settings, TimeStepMinutes } from '@/lib/records';
-import type { TaskRule } from '@/lib/rotation';
+import type {
+    ClockFormat,
+    ExportStyle,
+    NameStyle,
+    RosterOrder,
+    Settings,
+    TaskAssignee,
+    TimeStepMinutes,
+} from '@/lib/records';
 import { MINUTES_PER_HOUR } from '@/lib/times';
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -29,7 +36,6 @@ export const DEFAULT_SETTINGS: Settings = {
         deliveryStartTime: '12:00',
         deliveryEndTime: '16:00',
         canEarlierShiftsTakeDelivery: false,
-        isPcpForEveryone: false,
         tasks: {
             'Exception counts': { due: 'delivery' },
             'WCB/CMD': { due: 'text', when: 'Morning' },
@@ -39,6 +45,16 @@ export const DEFAULT_SETTINGS: Settings = {
             Deletes: { due: 'closing', minutesBeforeClosing: 60 },
             MQ: { due: 'text', when: 'Opening' },
             MSC: { due: 'text', when: 'Opening' },
+        },
+        assignees: {
+            'Exception counts': 'delivery',
+            'WCB/CMD': 'morning',
+            PCP: 'everyone',
+            'OOS/PFL': 'delivery',
+            TPR: 'shared',
+            Deletes: 'shared',
+            MQ: 'openers',
+            MSC: 'oneOpener',
         },
     },
 };
@@ -130,15 +146,16 @@ export function describeBeforeClosing(minutes: number): string {
 }
 
 /**
- * Who a task goes to when a board is generated from a schedule, as the Settings tab says it under the task.
+ * Who a task can go to on a generated board, in the order the Settings tab lists them.
  */
-export const TASK_RULE_HINTS: Readonly<Record<TaskRule, string>> = {
-    delivery: 'Assigned to: Delivery technician',
-    openers: 'Assigned to: All openers',
-    oneOpener: 'Assigned to: 1 opener',
-    morning: 'Assigned to: 1 morning technician',
-    everyone: 'Assigned to: All technicians (shared)',
-};
-
-/** What the Settings tab says under PCP when it goes to everyone. */
-export const EVERYONE_HINT = 'Assigned to: Everyone, written "All"';
+export const TASK_ASSIGNEES: readonly Pick<SettingChoice<TaskAssignee>, 'value' | 'label'>[] = [
+    { value: 'delivery', label: 'Delivery technician' },
+    { value: 'openers', label: 'All openers' },
+    { value: 'oneOpener', label: '1 opener' },
+    { value: 'morning', label: '1 morning technician' },
+    { value: 'shared', label: 'Split across technicians' },
+    { value: 'oneTechnician', label: '1 technician' },
+    { value: 'twoTechnicians', label: '2 technicians' },
+    { value: 'threeTechnicians', label: '3 technicians' },
+    { value: 'everyone', label: 'All technicians on shift' },
+];

@@ -125,8 +125,24 @@ export type TaskSettings =
     | { due: 'text'; when: string };
 
 /**
+ * Who a task goes to on a board filled in from a schedule (lib/rotation.ts): whoever has the delivery, everyone who
+ * opens, one of them, one of those in before noon, a share of everyone in turn, one to three technicians, or everyone,
+ * written "All".
+ */
+export type TaskAssignee =
+    | 'delivery'
+    | 'openers'
+    | 'oneOpener'
+    | 'morning'
+    | 'shared'
+    | 'oneTechnician'
+    | 'twoTechnicians'
+    | 'threeTechnicians'
+    | 'everyone';
+
+/**
  * What "Generate from schedule" goes by to work out a day (lib/rotation.ts): the pharmacy's lunch, its delivery, and
- * its wording for the tasks. The Settings tab calls it "Board generation". Times are 'HH:MM' on the
+ * when each task is due and who it goes to. The Settings tab calls it "Board generation". Times are 'HH:MM' on the
  * 24-hour clock.
  */
 export interface AutogenerationSettings {
@@ -149,10 +165,8 @@ export interface AutogenerationSettings {
      * technician in place of the one who comes in at noon.
      */
     canEarlierShiftsTakeDelivery: boolean;
-
-    /** Whether PCP goes to everyone, written "All", in place of a share of the technicians in turn. */
-    isPcpForEveryone: boolean;
     tasks: Readonly<Record<TaskName, TaskSettings>>;
+    assignees: Readonly<Record<TaskName, TaskAssignee>>;
 }
 
 /**

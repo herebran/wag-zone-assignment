@@ -26,6 +26,7 @@ import {
     MINUTES_BEFORE_CLOSING,
     NAME_STYLES,
     ROSTER_ORDERS,
+    TASK_ASSIGNEES,
     TIME_STEPS,
     type SettingChoice,
 } from '@/lib/settings';
@@ -71,7 +72,7 @@ function createListSchema<Item>(itemSchema: z.ZodType<Item>) {
 /**
  * One of a setting's choices (lib/settings.ts), or the fallback for anything else.
  */
-function createChoiceSchema<Value>(choices: readonly SettingChoice<Value>[], fallback: Value) {
+function createChoiceSchema<Value>(choices: readonly Pick<SettingChoice<Value>, 'value'>[], fallback: Value) {
     return z.custom<Value>((value) => choices.some((choice) => choice.value === value)).catch(fallback);
 }
 
@@ -183,8 +184,8 @@ const rosterSchema: z.ZodType<StoredRoster> = createRecordSchema({
 const DEFAULT_AUTOGENERATION = DEFAULT_SETTINGS.autogeneration;
 
 /**
- * When a task is due. One that is missing or makes no sense is the task's default: only a task of the delivery can be
- * due with it. A time before closing that is not offered is the usual one, and a text that is missing is empty.
+ * When a task is due. One that is missing or makes no sense is the task's default. A time before closing that is not
+ * offered is the usual one, and a text that is missing is empty.
  *
  * A task was first saved as a text alone, then as a text that could be automatic. An empty or an automatic one got the
  * time the task was due, so it reads as the task's default. Any other is the pharmacy's own text.
@@ -203,7 +204,7 @@ function createTaskSchema(what: TaskName) {
     }).transform(({ due, minutesBeforeClosing, when, isAutomatic }): TaskSettings => {
         switch (due) {
             case 'delivery':
-                return fallback.due === 'delivery' ? { due } : fallback;
+                return { due };
             case 'closing':
                 return { due, minutesBeforeClosing };
             case 'text':
@@ -229,7 +230,6 @@ const autogenerationSchema: z.ZodType<AutogenerationSettings> = createRecordSche
     deliveryStartTime: createTimeSchema(DEFAULT_AUTOGENERATION.deliveryStartTime),
     deliveryEndTime: createTimeSchema(DEFAULT_AUTOGENERATION.deliveryEndTime),
     canEarlierShiftsTakeDelivery: z.boolean().catch(DEFAULT_AUTOGENERATION.canEarlierShiftsTakeDelivery),
-    isPcpForEveryone: z.boolean().catch(DEFAULT_AUTOGENERATION.isPcpForEveryone),
     tasks: createRecordSchema({
         'Exception counts': createTaskSchema('Exception counts'),
         'WCB/CMD': createTaskSchema('WCB/CMD'),
@@ -239,6 +239,16 @@ const autogenerationSchema: z.ZodType<AutogenerationSettings> = createRecordSche
         Deletes: createTaskSchema('Deletes'),
         MQ: createTaskSchema('MQ'),
         MSC: createTaskSchema('MSC'),
+    }),
+    assignees: createRecordSchema({
+        'Exception counts': createAssigneeSchema('Exception counts'),
+        'WCB/CMD': createAssigneeSchema('WCB/CMD'),
+        PCP: createAssigneeSchema('PCP'),
+        'OOS/PFL': createAssigneeSchema('OOS/PFL'),
+        TPR: createAssigneeSchema('TPR'),
+        Deletes: createAssigneeSchema('Deletes'),
+        MQ: createAssigneeSchema('MQ'),
+        MSC: createAssigneeSchema('MSC'),
     }),
 }).transform((autogeneration) => {
     const { lunchStartTime, lunchEndTime, deliveryStartTime, deliveryEndTime } = DEFAULT_AUTOGENERATION;
@@ -251,6 +261,13 @@ const autogenerationSchema: z.ZodType<AutogenerationSettings> = createRecordSche
         ...(isDeliveryInOrder ? {} : { deliveryStartTime, deliveryEndTime }),
     };
 });
+
+/**
+ * Who a task goes to, or the task's default for anything that is not a choice.
+ */
+function createAssigneeSchema(what: TaskName) {
+    return createChoiceSchema(TASK_ASSIGNEES, DEFAULT_AUTOGENERATION.assignees[what]);
+}
 
 /**
  * Whether a time of day comes before another.

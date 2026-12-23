@@ -2,8 +2,8 @@
  * The day's rotation, worked out from who is scheduled: the board's time slots, who is at which station in each, and
  * who does the day's tasks (the notes). It fills the board in the way the owner's pharmacy does by hand:
  *
- * - The day runs from the hour the first technician is in to the hour the last one leaves, less lunch, and never past the
- *   pharmacy's opening hours.
+ * - The day runs from the hour the first technician is in to the hour the last one leaves, less lunch, and never past
+ *   the pharmacy's opening hours.
  * - A time slot ends where someone comes in or leaves, and lasts one to three hours. Not every coming or going ends
  *   one: the day is cut the way that leaves the fewest technicians on a slot much shorter or longer than two hours,
  *   and whoever comes in or leaves during a slot is on it as an extra. The slot before lunch is written up to the end
@@ -20,7 +20,15 @@ import { differenceInCalendarDays } from 'date-fns';
 import { castDraft, produce } from 'immer';
 import { createTimeSlot, DEFAULT_TIME_SLOT_COUNT } from '@/lib/board';
 import { parseIsoDate } from '@/lib/dates';
-import type { AutogenerationSettings, Board, ClockFormat, TaskName, TimeSlot, ZoneKey } from '@/lib/records';
+import type {
+    AutogenerationSettings,
+    Board,
+    ClockFormat,
+    TaskAssignee,
+    TaskName,
+    TimeSlot,
+    ZoneKey,
+} from '@/lib/records';
 import { findTime, findTimeAt, formatShortTime, MINUTES_PER_HOUR } from '@/lib/times';
 import { findZoneGroup, ZONES } from '@/lib/zones';
 
@@ -51,20 +59,6 @@ export interface RotationTask {
 
     /** True for a task that goes to everyone, written "All". It has no names then. */
     isForEveryone: boolean;
-}
-
-/**
- * Who a task goes to: whoever has the delivery, everyone who opens, one of them, one of those in before noon, or
- * everyone in turn.
- */
-export type TaskRule = 'delivery' | 'openers' | 'oneOpener' | 'morning' | 'everyone';
-
-/**
- * A task the rotation gives out, and who it goes to.
- */
-export interface GeneratedTask {
-    what: TaskName;
-    rule: TaskRule;
 }
 
 export interface Rotation {
@@ -247,19 +241,26 @@ const SAME_STATION_COST = 1000;
 const SAME_ZONE_COST = 200;
 
 /**
- * The tasks, by their names on the sheet, in the order they are given out, and who each goes to. When each is due is
- * in the pharmacy's settings.
+ * The tasks, by their names on the sheet, in the order they are given out. When each is due and who it goes to are in
+ * the pharmacy's settings.
  */
-export const GENERATED_TASKS: readonly GeneratedTask[] = [
-    { what: 'Exception counts', rule: 'delivery' },
-    { what: 'OOS/PFL', rule: 'delivery' },
-    { what: 'MQ', rule: 'openers' },
-    { what: 'MSC', rule: 'oneOpener' },
-    { what: 'WCB/CMD', rule: 'morning' },
-    { what: 'PCP', rule: 'everyone' },
-    { what: 'TPR', rule: 'everyone' },
-    { what: 'Deletes', rule: 'everyone' },
+export const GENERATED_TASKS: readonly TaskName[] = [
+    'Exception counts',
+    'OOS/PFL',
+    'MQ',
+    'MSC',
+    'WCB/CMD',
+    'PCP',
+    'TPR',
+    'Deletes',
 ];
+
+/** How many technicians a task set to a number of them goes to. */
+const TECHNICIAN_COUNTS: Partial<Record<TaskAssignee, number>> = {
+    oneTechnician: 1,
+    twoTechnicians: 2,
+    threeTechnicians: 3,
+};
 
 /** Days are counted from here, to tell one day's turns from the next day's. */
 const FIRST_DAY = new Date(2000, 0, 1);
@@ -917,16 +918,19 @@ function assignRoles(
 }
 
 /**
- * Who does the day's tasks, and what is written under "When" for each:
+ * Who does the day's tasks, as the pharmacy's settings say, and what is written under "When" for each. By default:
  *
  * - the delivery's two tasks: whoever has the delivery;
  * - MQ: everyone who opens;
- * - PCP, TPR and Deletes: everyone in turn, so each has people from the morning through to closing. Where the
- *   pharmacy's settings give PCP to everyone, it is written "All", and the other two are shared out;
- * - MSC: one opener, who is not on PCP where there is another;
- * - WCB/CMD: one morning person who is not on PCP, and does not open where there is another.
+ * - MSC: one opener;
+ * - WCB/CMD: one morning person, who does not open where there is another;
+ * - PCP: everyone, written "All";
+ * - TPR and Deletes: split across the technicians, each having one of them, so each task has people from the
+ *   morning through to closing.
  *
- * Under "When" each gets the time it is due on the day, or the pharmacy's own text, as its settings say.
+ * Any task can go to any of those or to one to three technicians spread over the day. Where PCP is split across the
+ * technicians with other tasks, MSC and WCB/CMD go to someone not on it where they can. Under "When" each gets the
+ * time it is due on the day, or the pharmacy's own text, as its settings say.
  */
 function planTasks(
     { technicianIds, attendances, delivery }: Team,
@@ -944,10 +948,12 @@ function planTasks(
     const openers = byStart.filter((technicianId) => findStart(technicianId) === day.start);
     const deliveryTeam = delivery ? [delivery.technicianId] : [];
 
-    const isForEveryone = (what: TaskName) => what === 'PCP' && autogeneration.isPcpForEveryone;
-    const sharedTasks = GENERATED_TASKS.filter((task) => task.rule === 'everyone' && !isForEveryone(task.what));
+    const { assignees } = autogeneration;
+    const sharedTasks = GENERATED_TASKS.filter((what) => assignees[what] === 'shared');
     const sharedTeams: number[][] = sharedTasks.map(() => []);
-    byStart.forEach((technicianId, index) => sharedTeams[index % sharedTeams.length].push(technicianId));
+    if (sharedTeams.length > 0) {
+        byStart.forEach((technicianId, index) => sharedTeams[index % sharedTeams.length].push(technicianId));
+    }
     for (const [teamIndex, team] of sharedTeams.entries()) {
         // Fewer technicians than tasks: someone takes a second one.
         if (team.length === 0 && byStart.length > 0) {
@@ -955,9 +961,9 @@ function planTasks(
         }
     }
 
-    // PCP is the first of the shared tasks, so the earliest person in starts on it. Nobody is off it when it is for
-    // everyone.
-    const pcpTeam = isForEveryone('PCP') ? [] : sharedTeams[0];
+    // PCP comes before the other shared tasks, so the earliest person in starts on it. Nobody is on it this way when
+    // it is not shared with another task: then it is everyone's, or someone's picked as for any other task.
+    const pcpTeam = sharedTasks.length > 1 ? (sharedTeams[sharedTasks.indexOf('PCP')] ?? []) : [];
     const isOffPcp = (technicianId: number) => !pcpTeam.includes(technicianId);
     const morningPeople = byStart.filter((id) => findStart(id) < NOON && isOffPcp(id));
 
@@ -972,8 +978,20 @@ function planTasks(
         return picked;
     };
 
-    const findTeam = ({ what, rule }: GeneratedTask): readonly number[] => {
-        switch (rule) {
+    // A number of technicians: the day cut into that many parts, earliest in to latest, and one from each.
+    const pickSpread = (count: number) => {
+        const partCount = Math.min(count, byStart.length);
+        const findEdge = (partIndex: number) => Math.floor((partIndex * byStart.length) / partCount);
+        const parts = Array.from({ length: partCount }, (_, partIndex) =>
+            byStart.slice(findEdge(partIndex), findEdge(partIndex + 1))
+        );
+
+        return parts.flatMap((part) => pickLeastBusy(part));
+    };
+
+    const findTeam = (what: TaskName): readonly number[] => {
+        const assignee = assignees[what];
+        switch (assignee) {
             case 'delivery':
                 return deliveryTeam;
             case 'openers':
@@ -982,17 +1000,19 @@ function planTasks(
                 return pickLeastBusy([...openers.filter(isOffPcp), ...openers]);
             case 'morning':
                 return pickLeastBusy([...morningPeople.filter((id) => !openers.includes(id)), ...morningPeople]);
+            case 'shared':
+                return sharedTeams[sharedTasks.indexOf(what)];
             default:
-                return sharedTeams[sharedTasks.findIndex((task) => task.what === what)];
+                return pickSpread(TECHNICIAN_COUNTS[assignee] ?? 0);
         }
     };
 
     const formatDue = (minutes: number) => formatShortTime(findTimeAt(minutes), clockFormat);
 
-    // What each task gets under "When": the time it is due on this day, or the pharmacy's own text. A task of the
-    // delivery is due when whoever has it is done with it. Closing is when the day ends: when the pharmacy closes, or
-    // when the last technician leaves where that is sooner. A task is never due before the day starts.
-    const findWhen = ({ what }: GeneratedTask) => {
+    // What each task gets under "When": the time it is due on this day, or the pharmacy's own text. A task due with
+    // the delivery is due when whoever has it is done with it. Closing is when the day ends: when the pharmacy closes,
+    // or when the last technician leaves where that is sooner. A task is never due before the day starts.
+    const findWhen = (what: TaskName) => {
         const settings = autogeneration.tasks[what];
         switch (settings.due) {
             case 'delivery':
@@ -1004,10 +1024,10 @@ function planTasks(
         }
     };
 
-    return GENERATED_TASKS.map((task) =>
-        isForEveryone(task.what)
-            ? { what: task.what, when: findWhen(task), technicianIds: [], isForEveryone: true }
-            : createTask(task.what, findWhen(task), findTeam(task))
+    return GENERATED_TASKS.map((what) =>
+        assignees[what] === 'everyone'
+            ? { what, when: findWhen(what), technicianIds: [], isForEveryone: true }
+            : createTask(what, findWhen(what), findTeam(what))
     );
 }
 
