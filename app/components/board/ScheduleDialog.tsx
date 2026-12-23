@@ -20,6 +20,7 @@ import {
     ListItemButton,
     ListItemIcon,
     ListItemText,
+    Paper,
     Stack,
 } from '@mui/material';
 import { IconFileUpload, IconWand } from '@tabler/icons-react';
@@ -95,7 +96,7 @@ export default function ScheduleDialog({ onClose }: ScheduleDialogProps) {
                                 used to automatically fill in time slots, stations, and tasks.
                             </DialogContentText>
                             <DialogContentText>
-                                You can adjust delivery hours and task due times in{' '}
+                                You can adjust lunch closure, delivery, and task due times & assignments in{' '}
                                 <strong>Settings&nbsp;&gt;&nbsp;Board generation</strong>.
                             </DialogContentText>
                             {reading.status === 'failed' && <Alert severity='error'>{reading.message}</Alert>}
@@ -110,7 +111,7 @@ export default function ScheduleDialog({ onClose }: ScheduleDialogProps) {
                             loadingPosition='start'
                             onClick={chooseFile}
                         >
-                            {reading.status === 'reading' ? 'Reading the schedule' : 'Select PDF…'}
+                            {reading.status === 'reading' ? 'Reading schedule…' : 'Select PDF…'}
                         </Button>
                     </DialogActions>
                 </>
@@ -174,10 +175,18 @@ function ScheduleChoice({ schedule, onChooseFile, onClose }: ScheduleChoiceProps
         days.filter((day) => day.hours && !savedBoardDates.includes(day.date)).map((day) => day.date)
     );
 
+    // Every day with someone in, those with a board too: the warning below says what generating them replaces.
+    const selectableDates = days.filter((day) => day.hours).map((day) => day.date);
+    const isAllSelected = selectableDates.length > 0 && chosenDates.length === selectableDates.length;
+
     const toggleDay = (date: string) => {
         setChosenDates((dates) =>
             dates.includes(date) ? dates.filter((chosen) => chosen !== date) : [...dates, date]
         );
+    };
+
+    const toggleAll = () => {
+        setChosenDates(isAllSelected ? [] : selectableDates);
     };
 
     const scheduled = listScheduledOn(schedule, chosenDates);
@@ -210,52 +219,63 @@ function ScheduleChoice({ schedule, onChooseFile, onClose }: ScheduleChoiceProps
 
     return (
         <>
-            <DialogContent>
+            <DialogContent dividers>
                 <Stack spacing={2}>
-                    <DialogContentText>
-                        The schedule runs from {formatBoardDate(firstDay.date)} to {formatBoardDate(lastDay.date)}.
-                        Choose the days to generate a board for.
-                    </DialogContentText>
-                    <List dense disablePadding aria-label='Days of the schedule'>
-                        {days.map((day) => {
-                            const labelId = `${listId}-${day.date}`;
+                    <Stack direction='row' spacing={2} sx={{ alignItems: 'flex-end', justifyContent: 'space-between' }}>
+                        <DialogContentText>
+                            The schedule runs from {formatBoardDate(firstDay.date)} to {formatBoardDate(lastDay.date)}.
+                            Choose the days to generate a board for.
+                        </DialogContentText>
+                        <Button
+                            size='small'
+                            disabled={selectableDates.length === 0}
+                            onClick={toggleAll}
+                            sx={{ flexShrink: 0 }}
+                        >
+                            {isAllSelected ? 'Clear all' : 'Select all'}
+                        </Button>
+                    </Stack>
+                    <Paper variant='outlined' sx={{ overflow: 'hidden' }}>
+                        <List dense disablePadding aria-label='Days of the schedule'>
+                            {days.map((day, index) => {
+                                const labelId = `${listId}-${day.date}`;
 
-                            return (
-                                <ListItem
-                                    key={day.date}
-                                    disablePadding
-                                    secondaryAction={
-                                        savedBoardDates.includes(day.date) && (
-                                            <Chip size='small' variant='outlined' label='Has a board' />
-                                        )
-                                    }
-                                >
-                                    <ListItemButton dense disabled={!day.hours} onClick={() => toggleDay(day.date)}>
-                                        <ListItemIcon sx={{ minWidth: 36 }}>
-                                            <Checkbox
-                                                edge='start'
-                                                size='small'
-                                                checked={chosenDates.includes(day.date)}
-                                                disabled={!day.hours}
-                                                tabIndex={-1}
-                                                disableRipple
-                                                slotProps={{ input: { 'aria-labelledby': labelId } }}
+                                return (
+                                    <ListItem
+                                        key={day.date}
+                                        disablePadding
+                                        divider={index < days.length - 1}
+                                        secondaryAction={
+                                            savedBoardDates.includes(day.date) && (
+                                                <Chip size='small' variant='outlined' label='Has a board' />
+                                            )
+                                        }
+                                    >
+                                        <ListItemButton dense disabled={!day.hours} onClick={() => toggleDay(day.date)}>
+                                            <ListItemIcon sx={{ minWidth: 36 }}>
+                                                <Checkbox
+                                                    edge='start'
+                                                    size='small'
+                                                    checked={chosenDates.includes(day.date)}
+                                                    disabled={!day.hours}
+                                                    tabIndex={-1}
+                                                    disableRipple
+                                                    slotProps={{ input: { 'aria-labelledby': labelId } }}
+                                                />
+                                            </ListItemIcon>
+                                            <ListItemText
+                                                id={labelId}
+                                                primary={formatBoardDate(day.date)}
+                                                secondary={describeDay(day, settings.clockFormat)}
                                             />
-                                        </ListItemIcon>
-                                        <ListItemText
-                                            id={labelId}
-                                            primary={formatBoardDate(day.date)}
-                                            secondary={describeDay(day, settings.clockFormat)}
-                                        />
-                                    </ListItemButton>
-                                </ListItem>
-                            );
-                        })}
-                    </List>
+                                        </ListItemButton>
+                                    </ListItem>
+                                );
+                            })}
+                        </List>
+                    </Paper>
                     {newTechnicians.length > 0 && (
-                        <Alert severity='info'>
-                            Not on the roster yet, and added to it with the boards: {formatNames(newTechnicians)}.
-                        </Alert>
+                        <Alert severity='info'>Will be added to the roster: {formatNames(newTechnicians)}.</Alert>
                     )}
                     {nicknames.length > 0 && (
                         <Alert severity='info'>
@@ -279,22 +299,27 @@ function ScheduleChoice({ schedule, onChooseFile, onClose }: ScheduleChoiceProps
                             {replacedCount === 1
                                 ? 'One of these days already has a board: its'
                                 : `${replacedCount} of these days already have a board: their`}{' '}
-                            time slots, stations and tasks are replaced, and the rest is kept. Only the open board can
+                            time slots, stations, and tasks are replaced, and the rest is kept. Only the open board can
                             be brought back, with Ctrl+Z.
                         </Alert>
                     )}
                 </Stack>
             </DialogContent>
-            <DialogActions>
+            {/* Room above the buttons for the line over them, and on a phone they wrap. */}
+            <DialogActions disableSpacing sx={{ pt: 2, flexWrap: 'wrap', gap: 1 }}>
+                <Button variant='outlined' startIcon={<IconFileUpload />} onClick={onChooseFile} sx={{ mr: 'auto' }}>
+                    Select another PDF…
+                </Button>
                 <Button onClick={onClose}>Cancel</Button>
-                <Button onClick={onChooseFile}>Select another PDF…</Button>
                 <Button
                     variant='contained'
                     startIcon={<IconWand />}
                     disabled={chosenDates.length === 0}
                     onClick={generate}
                 >
-                    Generate {formatCount(chosenDates.length, 'board')}
+                    {chosenDates.length === 0
+                        ? 'Generate boards'
+                        : `Generate ${formatCount(chosenDates.length, 'board')}`}
                 </Button>
             </DialogActions>
         </>

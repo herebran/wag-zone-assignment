@@ -69,7 +69,7 @@ describe('ScheduleDialog', () => {
         // Jane Doe and Maria Garcia-Lopez are on the roster. Sam Lee is the schedule's Samuel.
         const [added, found] = within(dialog).getAllByRole('alert');
         expect(added).toHaveTextContent(
-            "Not on the roster yet, and added to it with the boards: Alejandro Hernandez, Ana De La Cruz, and Pat O'Neil."
+            "Will be added to the roster: Alejandro Hernandez, Ana De La Cruz, and Pat O'Neil."
         );
         expect(found).toHaveTextContent('Found on the roster by last name: Samuel Lee as Sam Lee.');
         expect(within(dialog).getByRole('button', { name: 'Generate 6 boards' })).toBeEnabled();
@@ -126,7 +126,7 @@ describe('ScheduleDialog', () => {
         await user.click(saturday);
         expect(saturday).toBeChecked();
         expect(dialog).toHaveTextContent(
-            'One of these days already has a board: its time slots, stations and tasks are replaced, and the rest is kept.'
+            'One of these days already has a board: its time slots, stations, and tasks are replaced, and the rest is kept.'
         );
         await user.click(within(dialog).getByRole('button', { name: 'Generate 6 boards' }));
         expect(dialog).not.toBeInTheDocument();
@@ -169,8 +169,32 @@ describe('ScheduleDialog', () => {
             await user.click(await within(dialog).findByRole('checkbox', { name }));
         }
 
-        expect(within(dialog).getByRole('button', { name: 'Generate 0 boards' })).toBeDisabled();
+        expect(within(dialog).getByRole('button', { name: 'Generate boards' })).toBeDisabled();
         expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('clears every day at once, and selects them all again, those with a board too', async () => {
+        const { user } = renderApp({
+            prepare: (preparedPharmacy) => {
+                preparedPharmacy.openBoard(SATURDAY);
+                preparedPharmacy.changeBoard((board) => setIc3Amount(board, 'F1', '20'));
+                preparedPharmacy.openBoard(TODAY);
+            },
+        });
+        const dialog = await chooseSchedule(user);
+        await within(dialog).findByRole('checkbox', { name: /Thu, Nov 12/ });
+
+        // The Saturday has a board, so not every day starts ticked.
+        await user.click(within(dialog).getByRole('button', { name: 'Select all' }));
+        expect(getDay(dialog, /Sat, Nov 14/)).toBeChecked();
+        expect(getDay(dialog, /Tue, Nov 17/)).not.toBeChecked();
+        expect(within(dialog).getByRole('button', { name: 'Generate 6 boards' })).toBeEnabled();
+        expect(dialog).toHaveTextContent('One of these days already has a board');
+
+        await user.click(within(dialog).getByRole('button', { name: 'Clear all' }));
+        expect(within(dialog).queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
+        expect(within(dialog).getByRole('button', { name: 'Generate boards' })).toBeDisabled();
+        expect(within(dialog).getByRole('button', { name: 'Select all' })).toBeInTheDocument();
     });
 
     it("keeps each day within the pharmacy's opening hours, and says who works another job", async () => {

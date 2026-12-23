@@ -102,6 +102,11 @@ const theme = createTheme({
         MuiIconButton: {
             styleOverrides: { root: ICON_SIZED_BY_FONT },
         },
+
+        // A dialog's buttons line up with its text, and keep clear of its bottom edge.
+        MuiDialogActions: {
+            styleOverrides: { root: ({ theme }) => ({ padding: theme.spacing(1, 3, 2) }) },
+        },
         MuiTypography: {
             defaultProps: {
                 variantMapping: { sheetTitle: 'h1', sheetSection: 'h2' },

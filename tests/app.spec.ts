@@ -174,7 +174,7 @@ test('generates the boards of a week from a schedule saved as a PDF, with no con
 
     // The names are put back together from the lines the narrow column broke them over.
     await expect(dialog.getByRole('alert')).toHaveText(
-        "Not on the roster yet, and added to it with the boards: Jane Doe, Samuel Lee, Maria Garcia-Lopez, Alejandro Hernandez, Ana De La Cruz, and Pat O'Neil."
+        "Will be added to the roster: Jane Doe, Samuel Lee, Maria Garcia-Lopez, Alejandro Hernandez, Ana De La Cruz, and Pat O'Neil."
     );
 
     await dialog.getByRole('button', { name: 'Generate 3 boards' }).click();
