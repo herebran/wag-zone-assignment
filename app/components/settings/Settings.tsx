@@ -34,7 +34,7 @@ export default function Settings() {
                     </SectionCard>
                     <SectionCard
                         title='Roster & assignment order'
-                        description='Sets the order of the Technicians list and of the list you pick from when assigning.'
+                        description='Sets the sort order for the Technicians tab and the assignment menu.'
                     >
                         <ChoiceGroup
                             label='Roster order'
@@ -63,24 +63,31 @@ export default function Settings() {
                     <SectionCard
                         title='Original board (PDF)'
                         shouldFill
-                        description="How the board is written on Walgreens's own printed board when you export it."
+                        description='How times are written on the original board when you export it.'
                     >
                         <FormControlLabel
+                            disableTypography
+                            sx={{ alignItems: 'flex-start' }}
                             control={
                                 <Switch
                                     checked={settings.hasShortPdfTimes}
                                     onChange={(event) =>
                                         pharmacy.updateSettings({ hasShortPdfTimes: event.target.checked })
                                     }
+                                    sx={{ mt: -0.5 }}
                                 />
                             }
                             label={
-                                <Typography variant='body2'>
-                                    <strong>Short times</strong>: a time on the hour is written without its minutes, 5
-                                    PM - 7 PM in place of 5:00 PM - 7:00 PM, which leaves room to write it larger. A
-                                    time off the hour keeps its minutes (5:15 PM), and so does every time on the 24-hour
-                                    clock (17:00).
-                                </Typography>
+                                <Stack component='span'>
+                                    <Typography variant='body2' component='span' sx={{ fontWeight: 700 }}>
+                                        Short times
+                                    </Typography>
+                                    <Typography variant='body2' component='span' color='textSecondary'>
+                                        Write on-the-hour times without minutes (5 PM - 7 PM instead of 5:00 PM - 7:00
+                                        PM) so they print larger. Times with minutes (5:15 PM) and 24-hour times (17:00)
+                                        stay unchanged.
+                                    </Typography>
+                                </Stack>
                             }
                         />
                     </SectionCard>
