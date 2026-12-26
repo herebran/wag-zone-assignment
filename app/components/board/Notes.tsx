@@ -101,15 +101,16 @@ function Notes({ notes }: NotesProps) {
                     })}
                 </TableBody>
             </Table>
-            <Button
-                size='small'
-                variant='outlined'
-                startIcon={<IconPlus />}
-                onClick={() => pharmacy.changeBoard(addNote)}
-                sx={{ mt: 1 }}
-            >
-                Add row
-            </Button>
+            <Stack direction='row' sx={{ justifyContent: 'flex-end', mt: 1 }}>
+                <Button
+                    size='small'
+                    variant='outlined'
+                    startIcon={<IconPlus />}
+                    onClick={() => pharmacy.changeBoard(addNote)}
+                >
+                    Add row
+                </Button>
+            </Stack>
         </Box>
     );
 }
