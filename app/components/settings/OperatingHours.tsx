@@ -2,7 +2,7 @@
  * The pharmacy's hours, which the board's time lists run between, with the clock format and the step between times. A
  * 24-hour pharmacy gets every time of the day.
  */
-import { FormControlLabel, FormLabel, MenuItem, Stack, Switch, TextField, Typography } from '@mui/material';
+import { FormControlLabel, MenuItem, Stack, Switch, TextField, Typography } from '@mui/material';
 import { useSnackbar } from 'notistack';
 import ChoiceGroup from '@/components/elements/ChoiceGroup';
 import usePharmacy from '@/hooks/usePharmacy';
@@ -77,7 +77,9 @@ export default function OperatingHours() {
                 </Stack>
             </Stack>
             <Stack spacing={1}>
-                <FormLabel>Time format</FormLabel>
+                <Typography variant='body2' sx={{ fontWeight: 700 }}>
+                    Time format
+                </Typography>
                 <ChoiceGroup
                     label='Time format'
                     choices={CLOCK_FORMATS}
@@ -86,7 +88,9 @@ export default function OperatingHours() {
                 />
             </Stack>
             <Stack spacing={1}>
-                <FormLabel>Time increment</FormLabel>
+                <Typography variant='body2' sx={{ fontWeight: 700 }}>
+                    Time increment
+                </Typography>
                 <ChoiceGroup
                     label='Time increment'
                     choices={TIME_STEPS}
