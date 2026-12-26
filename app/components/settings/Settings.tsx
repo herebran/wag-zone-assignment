@@ -2,9 +2,10 @@
  * The Settings tab: how the pharmacy uses the board. A setting applies to every day's board. It changes how boards are
  * shown, printed, exported and generated from a schedule, and never removes anything from a board.
  */
-import { FormControlLabel, Grid, Stack, Switch, Typography } from '@mui/material';
+import { Grid, Stack } from '@mui/material';
 import ChoiceGroup from '@/components/elements/ChoiceGroup';
 import SectionCard from '@/components/elements/SectionCard';
+import SettingSwitch from '@/components/elements/SettingSwitch';
 import Autogeneration from '@/components/settings/Autogeneration';
 import BoardSections from '@/components/settings/BoardSections';
 import OperatingHours from '@/components/settings/OperatingHours';
@@ -65,30 +66,11 @@ export default function Settings() {
                         shouldFill
                         description='How times are written on the original board when you export it.'
                     >
-                        <FormControlLabel
-                            disableTypography
-                            sx={{ alignItems: 'flex-start' }}
-                            control={
-                                <Switch
-                                    checked={settings.hasShortPdfTimes}
-                                    onChange={(event) =>
-                                        pharmacy.updateSettings({ hasShortPdfTimes: event.target.checked })
-                                    }
-                                    sx={{ mt: -0.5 }}
-                                />
-                            }
-                            label={
-                                <Stack component='span'>
-                                    <Typography variant='body2' component='span' sx={{ fontWeight: 700 }}>
-                                        Short times
-                                    </Typography>
-                                    <Typography variant='body2' component='span' color='textSecondary'>
-                                        Write on-the-hour times without minutes (5 PM - 7 PM instead of 5:00 PM - 7:00
-                                        PM) so they print larger. Times with minutes (5:15 PM) and 24-hour times (17:00)
-                                        stay unchanged.
-                                    </Typography>
-                                </Stack>
-                            }
+                        <SettingSwitch
+                            name='Short times'
+                            description='Write on-the-hour times without minutes (5 PM - 7 PM instead of 5:00 PM - 7:00 PM) so they print larger. Times with minutes (5:15 PM) and 24-hour times (17:00) stay unchanged.'
+                            isOn={settings.hasShortPdfTimes}
+                            onChange={(hasShortPdfTimes) => pharmacy.updateSettings({ hasShortPdfTimes })}
                         />
                     </SectionCard>
                 </Stack>

@@ -2,7 +2,8 @@
  * The switches for the sections under the zone grid, for a pharmacy that does not use one. A section that is off is
  * left out of the board, the print and the export. What a board has in it is kept.
  */
-import { Box, FormControlLabel, Stack, Switch, Typography } from '@mui/material';
+import { Stack } from '@mui/material';
+import SettingSwitch from '@/components/elements/SettingSwitch';
 import usePharmacy from '@/hooks/usePharmacy';
 import usePharmacyState from '@/hooks/usePharmacyState';
 import type { Settings } from '@/lib/records';
@@ -29,24 +30,14 @@ export default function BoardSections() {
     };
 
     return (
-        <Stack spacing={0.5}>
+        <Stack spacing={1.5}>
             {SECTIONS.map((section) => (
-                <FormControlLabel
+                <SettingSwitch
                     key={section.setting}
-                    control={
-                        <Switch
-                            checked={settings[section.setting]}
-                            onChange={(event) => setSection(section.setting, event.target.checked)}
-                        />
-                    }
-                    label={
-                        <Typography variant='body2'>
-                            <strong>{section.name}</strong>:{' '}
-                            <Box component='span' sx={{ color: 'text.secondary' }}>
-                                {section.description}
-                            </Box>
-                        </Typography>
-                    }
+                    name={section.name}
+                    description={section.description}
+                    isOn={settings[section.setting]}
+                    onChange={(isOn) => setSection(section.setting, isOn)}
                 />
             ))}
         </Stack>

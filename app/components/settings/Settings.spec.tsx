@@ -37,7 +37,7 @@ describe('Settings', () => {
         expect(screen.getByRole('button', { name: 'Garcia-Lopez, Maria' })).toBeInTheDocument();
     });
 
-    it('sorts the roster and the list to assign from by the name chosen', async () => {
+    it('sorts the roster and the assignment menu by the name chosen', async () => {
         const { user } = await openSettings({ prepare: addSampleTechnicians });
 
         await user.click(
@@ -79,7 +79,7 @@ describe('Settings', () => {
     it('offers a 24-hour pharmacy every time of the day, and greys its hours', async () => {
         const { pharmacy, user } = await openSettings();
 
-        await user.click(screen.getByRole('switch', { name: '24-hour pharmacy: every 15 minutes, all day' }));
+        await user.click(screen.getByRole('switch', { name: /^24-hour pharmacy/ }));
 
         expect(pharmacy.getState().settings.isOpenAllDay).toBe(true);
         expect(await screen.findByText('24-hour mode on')).toBeInTheDocument();
