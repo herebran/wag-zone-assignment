@@ -44,7 +44,7 @@ describe('Settings', () => {
             within(screen.getByRole('group', { name: 'Roster order' })).getByRole('button', { name: 'Last name' })
         );
         await user.click(screen.getByRole('tab', { name: 'Zone Board' }));
-        await user.click(screen.getByRole('button', { name: 'Assign a technician to Fill 1, time slot 1' }));
+        await user.click(screen.getByRole('button', { name: 'Assign a team member to Fill 1, time slot 1' }));
 
         const names = (await screen.findAllByRole('menuitem')).map((item) => item.textContent);
         expect(names).toEqual(['Doe, Jane (JD)', 'Garcia-Lopez, Maria (MGL)', 'Lee, Sam']);

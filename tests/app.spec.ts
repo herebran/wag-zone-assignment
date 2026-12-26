@@ -13,14 +13,14 @@ async function openSite(page: Page): Promise<void> {
 }
 
 /**
- * Adds someone to the roster on the Technicians tab, then goes back to the board.
+ * Adds someone to the roster on the Team Members tab, then goes back to the board.
  */
 async function addTechnician(page: Page, firstName: string, lastName: string, abbreviation: string): Promise<void> {
-    await page.getByRole('tab', { name: 'Technicians' }).click();
+    await page.getByRole('tab', { name: 'Team Members' }).click();
     await page.getByRole('textbox', { name: 'First name' }).fill(firstName);
     await page.getByRole('textbox', { name: 'Last name' }).fill(lastName);
     await page.getByRole('textbox', { name: 'Abbreviation (optional)' }).fill(abbreviation);
-    await page.getByRole('button', { name: 'Add technician' }).click();
+    await page.getByRole('button', { name: 'Add team member' }).click();
     await expect(page.getByText(`${firstName} ${lastName} added`)).toBeVisible();
     await page.getByRole('tab', { name: 'Zone Board' }).click();
 }
@@ -55,7 +55,7 @@ test("builds a day's board, which is there again when the page is opened again",
     await page.getByRole('option', { name: '8:00 AM' }).click();
     await expect(page.getByRole('combobox', { name: 'End of time slot 1' })).toHaveText('9:00 AM');
     for (const name of ['Jane Doe (JD)', 'Sam Lee']) {
-        await page.getByRole('button', { name: 'Assign a technician to Out Window, time slot 1' }).click();
+        await page.getByRole('button', { name: 'Assign a team member to Out Window, time slot 1' }).click();
         await page.getByRole('menuitem', { name }).click();
     }
     await page.getByRole('textbox', { name: 'F1 under' }).fill('5');
@@ -94,7 +94,7 @@ test('opens and runs without a connection, once it has been opened with one', as
 
     // With no network at all, the app still opens with its saved data and keeps saving.
     await expect(page.getByRole('heading', { name: 'Priority Zone Assignment' })).toBeVisible();
-    await page.getByRole('button', { name: 'Assign a technician to Fill 1, time slot 2' }).click();
+    await page.getByRole('button', { name: 'Assign a team member to Fill 1, time slot 2' }).click();
     await page.getByRole('menuitem', { name: 'Jane Doe (JD)' }).click();
     await page.reload();
     await expect(page.getByRole('main').getByRole('button', { name: 'JD' })).toBeVisible();
@@ -109,7 +109,7 @@ test('writes the board on the original sheet as a PDF, with no connection too', 
     await openSite(page);
     await expect(page.getByText('Zone Assignment is ready to work without a connection.')).toBeVisible();
     await addTechnician(page, 'Jane', 'Doe', 'JD');
-    await page.getByRole('button', { name: 'Assign a technician to Out Window, time slot 1' }).click();
+    await page.getByRole('button', { name: 'Assign a team member to Out Window, time slot 1' }).click();
     await page.getByRole('menuitem', { name: 'Jane Doe (JD)' }).click();
 
     // The PDF code is not loaded with the page. Offline, it comes from the browser's copy of the app, like the page
@@ -197,7 +197,7 @@ test('generates the boards of a week from a schedule saved as a PDF, with no con
         format(new Date(), 'EEE, MMM d, yyyy')
     );
     await expect(page.getByRole('combobox', { name: 'End of time slot 7' })).toHaveText('9:00 PM');
-    await page.getByRole('tab', { name: 'Technicians' }).click();
+    await page.getByRole('tab', { name: 'Team Members' }).click();
     const roster = page.getByRole('table', { name: 'Pharmacy roster' });
     await expect(roster.getByRole('row')).toHaveCount(7);
     await expect(
@@ -213,7 +213,7 @@ test('generates the boards of a week from a schedule saved as a PDF, with no con
 test('prints the board on one letter page, a long day scaled down to fit', async ({ page }) => {
     await openSite(page);
     await addTechnician(page, 'Jane', 'Doe', 'JD');
-    await page.getByRole('button', { name: 'Assign a technician to CPW Lead, time slot 1' }).click();
+    await page.getByRole('button', { name: 'Assign a team member to CPW Lead, time slot 1' }).click();
     await page.getByRole('menuitem', { name: 'Jane Doe (JD)' }).click();
 
     expect(countPages(await page.pdf({ preferCSSPageSize: true, printBackground: true }))).toBe(1);
