@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { assignTechnician, setIc3Amount } from '@/lib/board';
 import { addSampleTechnicians, renderApp, TODAY } from '@/testing/renderApp';
 
-const OUT_WINDOW_FIRST_SLOT = 'Assign a technician to Out Window, time slot 1';
+const OUT_WINDOW_FIRST_SLOT = 'Assign a team member to Out Window, time slot 1';
 
 describe('ZoneBoard', () => {
     it('assigns technicians to a station from the roster, each once, and takes one off', async () => {
@@ -29,7 +29,7 @@ describe('ZoneBoard', () => {
 
         await user.click(screen.getByRole('button', { name: OUT_WINDOW_FIRST_SLOT }));
 
-        expect(await screen.findByRole('menuitem', { name: /Add your team on the Technicians tab/ })).toHaveAttribute(
+        expect(await screen.findByRole('menuitem', { name: /Add them on the Team Members tab/ })).toHaveAttribute(
             'aria-disabled',
             'true'
         );
@@ -89,7 +89,7 @@ describe('ZoneBoard', () => {
         await user.type(screen.getByRole('textbox', { name: 'FILL > amount' }), '40');
         await user.type(screen.getByRole('textbox', { name: 'When, TPR' }), 'by noon');
         await user.type(screen.getByRole('textbox', { name: 'What, note 11' }), 'Order supplies');
-        await user.click(screen.getByRole('button', { name: 'Assign a technician to Order supplies' }));
+        await user.click(screen.getByRole('button', { name: 'Assign a team member to Order supplies' }));
         await user.click(await screen.findByRole('menuitem', { name: 'Maria Garcia-Lopez (MGL)' }));
 
         const { board } = pharmacy.getState();
@@ -101,7 +101,7 @@ describe('ZoneBoard', () => {
 
     it('gives a note to everyone, "All" in place of its names, until a name takes its place', async () => {
         const { pharmacy, user } = renderApp({ prepare: addSampleTechnicians });
-        const assignPcp = () => screen.getByRole('button', { name: 'Assign a technician to PCP' });
+        const assignPcp = () => screen.getByRole('button', { name: 'Assign a team member to PCP' });
         const findPcp = () => pharmacy.getState().board.notes.find((note) => note.what === 'PCP');
 
         await user.click(assignPcp());

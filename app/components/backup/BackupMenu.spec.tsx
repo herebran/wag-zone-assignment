@@ -73,7 +73,7 @@ describe('BackupMenu', () => {
 
         await user.upload(screen.getByLabelText('Backup file to restore'), createBackupFile());
         const dialog = await screen.findByRole('dialog', { name: 'Restore this backup?' });
-        expect(dialog).toHaveTextContent('The backup of Nov 11, 2026, 5:30 PM has 3 technicians and 2 saved boards');
+        expect(dialog).toHaveTextContent('The backup of Nov 11, 2026, 5:30 PM has 3 team members and 2 saved boards');
         expect(pharmacy.getState().technicians).toHaveLength(1);
 
         await user.click(within(dialog).getByRole('button', { name: 'Restore' }));

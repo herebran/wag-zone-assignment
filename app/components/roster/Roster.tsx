@@ -1,5 +1,5 @@
 /**
- * The Technicians tab: the pharmacy's roster. Anyone on it can be assigned on the board. Each has a role, and can have
+ * The Team Members tab: the pharmacy's roster. Anyone on it can be assigned on the board. Each has a role, and can have
  * an abbreviation for the board's cells.
  */
 import {
@@ -55,11 +55,19 @@ export default function Roster() {
     };
 
     return (
-        <SectionCard title='Pharmacy roster' description={describeCount(technicians.length)}>
+        <SectionCard
+            title='Pharmacy roster'
+            description='Team members available to assign on the board.'
+            action={
+                technicians.length > 0 && (
+                    <Chip size='small' variant='outlined' label={formatCount(technicians.length, 'team member')} />
+                )
+            }
+        >
             <AddTechnicianForm />
             {technicians.length === 0 ? (
                 <Typography color='textSecondary' sx={{ py: 3.5, textAlign: 'center' }}>
-                    No technicians yet. Add your team above, and they can be assigned in every cell of the board.
+                    No team members yet. Add your team above, or use "Generate from schedule" on the Zone Board tab.
                 </Typography>
             ) : (
                 <Paper variant='outlined' sx={{ overflow: 'hidden' }}>
@@ -166,7 +174,7 @@ export default function Roster() {
             )}
             <ConfirmDialog
                 isOpen={isConfirmingDelete}
-                title='Delete this technician?'
+                title='Delete this team member?'
                 confirmLabel='Delete'
                 isDestructive
                 onConfirm={deleteTechnician}
@@ -177,13 +185,6 @@ export default function Roster() {
             </ConfirmDialog>
         </SectionCard>
     );
-}
-
-/**
- * How many are on the roster, shown under the panel's title. '' when there is no one.
- */
-function describeCount(count: number): string {
-    return count === 0 ? '' : formatCount(count, 'technician');
 }
 
 /**

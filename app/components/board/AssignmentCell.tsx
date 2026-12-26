@@ -115,7 +115,7 @@ export default function AssignmentCell({
                     className='assign-button'
                     size='small'
                     color='primary'
-                    aria-label={`Assign a technician to ${label}`}
+                    aria-label={`Assign a team member to ${label}`}
                     {...bindTrigger(menu)}
                     sx={{ p: 0.375, fontSize: '0.95rem' }}
                 >
@@ -134,7 +134,7 @@ export default function AssignmentCell({
                     <MenuItem disabled>
                         <Box component='span' sx={{ whiteSpace: 'normal', maxWidth: 240 }}>
                             {technicians.length === 0
-                                ? 'No technicians yet. Add your team on the Technicians tab.'
+                                ? 'No team members yet. Add them on the Team Members tab.'
                                 : 'Everyone on the roster is assigned here.'}
                         </Box>
                     </MenuItem>

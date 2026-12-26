@@ -34,7 +34,7 @@ export default function RestoreBackupDialog({ backup, onRestore, onClose }: Rest
             <DialogContent>
                 <Stack spacing={2}>
                     <DialogContentText>
-                        The backup{describeAge(backup.exportedAt)} has {formatCount(technicianCount, 'technician')} and{' '}
+                        The backup{describeAge(backup.exportedAt)} has {formatCount(technicianCount, 'team member')} and{' '}
                         {formatCount(boardCount, 'saved board')}, with the pharmacy's settings.
                     </DialogContentText>
                     <Alert severity='warning'>

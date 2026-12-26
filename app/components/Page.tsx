@@ -24,7 +24,7 @@ type TabName = 'board' | 'technicians' | 'settings';
 
 const TABS: readonly { name: TabName; label: string; icon: ReactElement }[] = [
     { name: 'board', label: 'Zone Board', icon: <IconLayoutGrid size={20} /> },
-    { name: 'technicians', label: 'Technicians', icon: <IconUsers size={20} /> },
+    { name: 'technicians', label: 'Team Members', icon: <IconUsers size={20} /> },
     { name: 'settings', label: 'Settings', icon: <IconSettings size={20} /> },
 ];
 

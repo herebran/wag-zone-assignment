@@ -40,7 +40,7 @@ export default function AddTechnicianForm() {
     return (
         <Box
             component='form'
-            aria-label='Add a technician'
+            aria-label='Add a team member'
             noValidate
             onSubmit={(event) => void submit(event)}
             sx={{
@@ -59,7 +59,7 @@ export default function AddTechnicianForm() {
         >
             <TechnicianFields control={control} />
             <Button type='submit' variant='contained' startIcon={<IconUserPlus />} sx={{ height: 40 }}>
-                Add technician
+                Add team member
             </Button>
         </Box>
     );

@@ -7,7 +7,7 @@ import { layOutSchedule } from '@/testing/sampleSchedule';
 
 async function openRoster(options?: Parameters<typeof renderApp>[0]): Promise<RenderedApp> {
     const app = renderApp(options);
-    await app.user.click(screen.getByRole('tab', { name: 'Technicians' }));
+    await app.user.click(screen.getByRole('tab', { name: 'Team Members' }));
 
     return app;
 }
@@ -24,7 +24,7 @@ function listAbbreviations(): (string | null)[] {
 describe('Roster', () => {
     it('adds a team one after another, with Enter, the keyboard back on the first name each time', async () => {
         const { pharmacy, user } = await openRoster();
-        expect(screen.getByText(/No technicians yet/)).toBeInTheDocument();
+        expect(screen.getByText(/No team members yet/)).toBeInTheDocument();
 
         await user.type(screen.getByRole('textbox', { name: 'First name' }), 'Jane');
         await user.type(screen.getByRole('textbox', { name: 'Last name' }), 'Doe');
@@ -35,10 +35,10 @@ describe('Roster', () => {
 
         await user.keyboard('Sam');
         await user.type(screen.getByRole('textbox', { name: 'Last name' }), 'Adams');
-        await user.click(screen.getByRole('button', { name: 'Add technician' }));
+        await user.click(screen.getByRole('button', { name: 'Add team member' }));
 
         expect(pharmacy.getState().technicians.map((technician) => technician.lastName)).toEqual(['Doe', 'Adams']);
-        expect(screen.getByText('2 technicians')).toBeInTheDocument();
+        expect(screen.getByText('2 team members')).toBeInTheDocument();
         const [, janeRow, samRow] = within(screen.getByRole('table', { name: 'Pharmacy roster' })).getAllByRole('row');
         expect(janeRow).toHaveTextContent('Jane DoeJD');
         expect(samRow).toHaveTextContent('Sam Adams');
@@ -51,7 +51,7 @@ describe('Roster', () => {
         const { pharmacy, user } = await openRoster();
 
         await user.type(screen.getByRole('textbox', { name: 'First name' }), 'Jane');
-        await user.click(screen.getByRole('button', { name: 'Add technician' }));
+        await user.click(screen.getByRole('button', { name: 'Add team member' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('First and last name are required.');
         expect(screen.getByRole('textbox', { name: 'Last name' })).toBeInvalid();
         expect(pharmacy.getState().technicians).toEqual([]);
@@ -97,7 +97,7 @@ describe('Roster', () => {
         });
 
         await user.click(screen.getByRole('button', { name: 'Edit Jane Doe' }));
-        const dialog = await screen.findByRole('dialog', { name: 'Edit technician' });
+        const dialog = await screen.findByRole('dialog', { name: 'Edit team member' });
         const firstName = within(dialog).getByRole('textbox', { name: 'First name' });
         expect(firstName).toHaveFocus();
         expect(firstName).toHaveValue('Jane');
@@ -129,7 +129,7 @@ describe('Roster', () => {
         expect(listAbbreviations()).toEqual(['AH', 'AD', 'JD', 'MG', 'PO', 'SL']);
 
         await user.click(screen.getByRole('button', { name: 'Edit Ana De La Cruz' }));
-        const dialog = await screen.findByRole('dialog', { name: 'Edit technician' });
+        const dialog = await screen.findByRole('dialog', { name: 'Edit team member' });
         expect(within(dialog).getByRole('textbox', { name: 'Abbreviation (optional)' })).toHaveValue('AD');
     });
 
@@ -140,7 +140,7 @@ describe('Roster', () => {
         expect(listAbbreviations()).toEqual(['JD', 'MGL', '']);
 
         await user.click(screen.getByRole('button', { name: 'Edit Sam Lee' }));
-        const dialog = await screen.findByRole('dialog', { name: 'Edit technician' });
+        const dialog = await screen.findByRole('dialog', { name: 'Edit team member' });
         const abbreviation = within(dialog).getByRole('textbox', { name: 'Abbreviation (optional)' });
         expect(abbreviation).toHaveValue('');
 
@@ -161,7 +161,7 @@ describe('Roster', () => {
         });
 
         await user.click(screen.getByRole('button', { name: 'Delete Sam Lee' }));
-        const dialog = await screen.findByRole('dialog', { name: 'Delete this technician?' });
+        const dialog = await screen.findByRole('dialog', { name: 'Delete this team member?' });
         expect(dialog).toHaveTextContent('Sam Lee is taken off the roster.');
         await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
         await waitForElementToBeRemoved(dialog);
@@ -169,7 +169,7 @@ describe('Roster', () => {
 
         await user.click(screen.getByRole('button', { name: 'Delete Sam Lee' }));
         await user.click(
-            within(await screen.findByRole('dialog', { name: 'Delete this technician?' })).getByRole('button', {
+            within(await screen.findByRole('dialog', { name: 'Delete this team member?' })).getByRole('button', {
                 name: 'Delete',
             })
         );

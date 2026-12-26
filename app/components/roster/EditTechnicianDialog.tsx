@@ -44,7 +44,7 @@ export default function EditTechnicianDialog({ technician, onClose }: EditTechni
     return (
         <Dialog open onClose={onClose} maxWidth='xs' fullWidth aria-labelledby={titleId}>
             <Box component='form' noValidate onSubmit={(event) => void submit(event)}>
-                <DialogTitle id={titleId}>Edit technician</DialogTitle>
+                <DialogTitle id={titleId}>Edit team member</DialogTitle>
                 <DialogContent>
                     <Stack spacing={2} sx={{ pt: 1 }}>
                         <TechnicianFields control={control} hasAutoFocus />
