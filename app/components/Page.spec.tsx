@@ -49,6 +49,10 @@ describe('Page', () => {
         expect(screen.getByRole('heading', { name: 'Operating hours' })).toBeInTheDocument();
         // The commit is the build's own (vite.config.ts), so the spec takes it from there.
         expect(screen.getByText(__GIT_COMMIT__ ? `v1.0.0 (${__GIT_COMMIT__})` : 'v1.0.0')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Source code on GitHub' })).toHaveAttribute(
+            'href',
+            'https://github.com/herebran/wag-zone-assignment'
+        );
     });
 
     it('prints from the top bar on the Zone Board, and greys Print and Export on the other tabs', async () => {
