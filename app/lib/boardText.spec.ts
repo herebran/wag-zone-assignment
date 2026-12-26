@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createBlankBoard, createNote } from '@/lib/board';
+import { createBlankBoard, createNote, setNoteForEveryone } from '@/lib/board';
 import { formatBoardText, type BoardTextSource } from '@/lib/boardText';
 import type { Settings } from '@/lib/records';
 import { DEFAULT_SETTINGS } from '@/lib/settings';
@@ -34,6 +34,12 @@ describe('boardText', () => {
         const source = { ...createSource(), board };
 
         await expect(`${formatBoardText(source)}\n`).toMatchFileSnapshot('./__snapshots__/boardText.list-blank.txt');
+    });
+
+    it('writes "All" for a note that goes to everyone', () => {
+        const board = setNoteForEveryone(createBlankBoard(), 2, true);
+
+        expect(formatBoardText({ ...createSource(), board }).split('\n')).toContain('  - PCP  (who: All)');
     });
 
     it('states the moment it was made in plain characters', () => {

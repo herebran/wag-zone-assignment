@@ -4,7 +4,7 @@
  * and sections that are turned off.
  */
 import { format } from 'date-fns';
-import { hasNoteContent, IC3_LABELS, IC3_QUEUES, PHLOMOMETER_QUEUES } from '@/lib/board';
+import { EVERYONE_NAME, hasNoteContent, hasNoteWho, IC3_LABELS, IC3_QUEUES, PHLOMOMETER_QUEUES } from '@/lib/board';
 import { formatBoardDate } from '@/lib/dates';
 import { findTechnician, formatExportName } from '@/lib/names';
 import type { Board, Note, Settings, Technician } from '@/lib/records';
@@ -121,8 +121,8 @@ function formatNoteLine(source: BoardTextSource, note: Note): string {
     if (note.when.trim()) {
         details.push(`when: ${note.when.trim()}`);
     }
-    if (note.technicianIds.length > 0) {
-        details.push(`who: ${formatNames(source, note.technicianIds)}`);
+    if (hasNoteWho(note)) {
+        details.push(`who: ${note.isForEveryone ? EVERYONE_NAME : formatNames(source, note.technicianIds)}`);
     }
 
     const what = note.what || '(unnamed)';

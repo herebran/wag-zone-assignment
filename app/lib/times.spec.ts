@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
     listOfferedTimes,
     ALL_TIMES,
+    findClosingMinutes,
+    findOpeningMinutes,
     findHourAfter,
+    findTimeAt,
     formatShortTime,
     formatTime,
     formatTimeRange,
@@ -18,6 +21,16 @@ describe('times', () => {
         expect(ALL_TIMES[1].value).toBe('00:15');
         expect(ALL_TIMES.at(-1)).toEqual({ value: '24:00', minutes: 1440 });
         expect(OPENING_TIMES.at(-1)?.value).toBe('23:45');
+    });
+
+    it('finds the time nearest to a number of minutes since midnight, within the day', () => {
+        expect(findTimeAt(0)).toBe('00:00');
+        expect(findTimeAt(525)).toBe('08:45');
+        expect(findTimeAt(530)).toBe('08:45');
+        expect(findTimeAt(533)).toBe('09:00');
+        expect(findTimeAt(1440)).toBe('24:00');
+        expect(findTimeAt(2000)).toBe('24:00');
+        expect(findTimeAt(-30)).toBe('00:00');
     });
 
     it('writes a time on the 12-hour clock, midnight and noon as 12', () => {
@@ -52,6 +65,22 @@ describe('times', () => {
         expect(formatShortTime('17:15', '12-hour')).toBe('5:15 PM');
         expect(formatShortTime('17:00', '24-hour')).toBe('17:00');
         expect(formatShortTime('', '12-hour')).toBe('');
+    });
+
+    it('finds when the pharmacy opens, at the midnight that starts the day where it never closes', () => {
+        expect(findOpeningMinutes(DAY)).toBe(8 * 60);
+        expect(findOpeningMinutes({ ...DAY, openTime: '09:30' })).toBe(9.5 * 60);
+        expect(findOpeningMinutes({ ...DAY, isOpenAllDay: true })).toBe(0);
+        expect(findOpeningMinutes({ ...DAY, openTime: 'early' })).toBe(0);
+    });
+
+    it('finds when the pharmacy closes, the day after where it closes past midnight', () => {
+        expect(findClosingMinutes(DAY)).toBe(22 * 60);
+        expect(findClosingMinutes({ ...DAY, closeTime: '24:00' })).toBe(24 * 60);
+        expect(findClosingMinutes({ ...DAY, closeTime: '01:00' })).toBe(25 * 60);
+        expect(findClosingMinutes({ ...DAY, closeTime: '08:00' })).toBe(32 * 60);
+        expect(findClosingMinutes({ ...DAY, isOpenAllDay: true })).toBe(24 * 60);
+        expect(findClosingMinutes({ ...DAY, closeTime: 'late' })).toBe(24 * 60);
     });
 
     it("writes a slot's two times short where asked to, each on its own account", () => {

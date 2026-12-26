@@ -1,6 +1,6 @@
 /**
- * The Technicians tab: the pharmacy's roster. Anyone on it can be assigned on the board. Each has a role, and an
- * abbreviation for the board's cells. The list shows their initials when there is no abbreviation.
+ * The Technicians tab: the pharmacy's roster. Anyone on it can be assigned on the board. Each has a role, and can have
+ * an abbreviation for the board's cells.
  */
 import {
     Button,
@@ -25,8 +25,9 @@ import AddTechnicianForm from '@/components/roster/AddTechnicianForm';
 import EditTechnicianDialog from '@/components/roster/EditTechnicianDialog';
 import usePharmacy from '@/hooks/usePharmacy';
 import usePharmacyState from '@/hooks/usePharmacyState';
-import { formatFullName, formatInitials, ROLES } from '@/lib/names';
+import { formatFullName, ROLES } from '@/lib/names';
 import type { RosterOrder, Technician } from '@/lib/records';
+import { formatCount } from '@/lib/words';
 import { FIXED_WIDTH_FONT } from '@/theme';
 
 export default function Roster() {
@@ -56,7 +57,7 @@ export default function Roster() {
         <SectionCard title='Pharmacy roster' description={describeCount(technicians.length)}>
             <AddTechnicianForm />
             {technicians.length === 0 ? (
-                <Typography color='text.secondary' sx={{ py: 3.5, textAlign: 'center' }}>
+                <Typography color='textSecondary' sx={{ py: 3.5, textAlign: 'center' }}>
                     No technicians yet. Add your team above, and they can be assigned in every cell of the board.
                 </Typography>
             ) : (
@@ -77,18 +78,21 @@ export default function Roster() {
                                         <RosterName technician={technician} rosterOrder={rosterOrder} />
                                     </TableCell>
                                     <TableCell>
-                                        <Chip
-                                            size='small'
-                                            variant='outlined'
-                                            color='primary'
-                                            label={technician.abbreviation || formatInitials(technician)}
-                                            sx={{
-                                                minWidth: 44,
-                                                borderRadius: 1,
-                                                fontFamily: FIXED_WIDTH_FONT,
-                                                fontWeight: 700,
-                                            }}
-                                        />
+                                        {/* Left empty when there is none, so the list never shows what the edit dialog lacks. */}
+                                        {technician.abbreviation !== '' && (
+                                            <Chip
+                                                size='small'
+                                                variant='outlined'
+                                                color='primary'
+                                                label={technician.abbreviation}
+                                                sx={{
+                                                    minWidth: 44,
+                                                    borderRadius: 1,
+                                                    fontFamily: FIXED_WIDTH_FONT,
+                                                    fontWeight: 700,
+                                                }}
+                                            />
+                                        )}
                                     </TableCell>
                                     <TableCell>
                                         <Select
@@ -160,11 +164,7 @@ export default function Roster() {
  * How many are on the roster, shown under the panel's title. '' when there is no one.
  */
 function describeCount(count: number): string {
-    if (count === 0) {
-        return '';
-    }
-
-    return count === 1 ? '1 technician' : `${count} technicians`;
+    return count === 0 ? '' : formatCount(count, 'technician');
 }
 
 /**

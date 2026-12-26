@@ -10,6 +10,7 @@ import {
     removeLastTimeSlot,
     removeNote,
     setIc3Amount,
+    setNoteForEveryone,
     setNoteText,
     setPhlomometerThreshold,
     setSlotTime,
@@ -154,5 +155,22 @@ describe('board', () => {
         expect(hasNoteContent({ ...createNote(), what: '  ', when: ' ' })).toBe(false);
         expect(hasNoteContent({ ...createNote(), when: 'noon' })).toBe(true);
         expect(hasNoteContent({ ...createNote(), technicianIds: [2] })).toBe(true);
+        expect(hasNoteContent({ ...createNote(), isForEveryone: true })).toBe(true);
+    });
+
+    it('gives a note to everyone in place of its names, until someone is assigned to it again', () => {
+        const pcp: AssignmentTarget = { kind: 'note', noteIndex: 2 };
+        let board = assignTechnician(createBlankBoard(), pcp, 1);
+
+        board = setNoteForEveryone(board, 2, true);
+        expect(board.notes[2]).toMatchObject({ technicianIds: [], isForEveryone: true });
+        expect(hasBoardContent(setNoteForEveryone(createBlankBoard(), 10, true))).toBe(true);
+
+        board = assignTechnician(board, pcp, 3);
+        expect(board.notes[2]).toMatchObject({ technicianIds: [3], isForEveryone: false });
+
+        // Taken back, it keeps the names it has.
+        expect(setNoteForEveryone(board, 2, false).notes[2]).toMatchObject({ technicianIds: [3] });
+        expect(setNoteForEveryone(board, 99, true)).toBe(board);
     });
 });

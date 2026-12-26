@@ -2,6 +2,7 @@ import { ThemeProvider } from '@mui/material';
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import PrintSheet from '@/components/board/PrintSheet';
+import { setNoteForEveryone } from '@/lib/board';
 import type { Settings } from '@/lib/records';
 import { createPharmacy } from '@/state/pharmacy';
 import { PharmacyContext } from '@/state/pharmacyContext';
@@ -13,11 +14,11 @@ import theme from '@/theme';
 // The sheet is hidden on screen, so the tests also look at hidden elements.
 const HIDDEN = { hidden: true };
 
-function renderPrintSheet(settings: Partial<Settings> = {}) {
+function renderPrintSheet(settings: Partial<Settings> = {}, board = createSampleBoard()) {
     const pharmacy = createPharmacy({ storage: createMemoryStorage(), now: () => new Date(2026, 10, 12, 9, 10) });
     addSampleTechnicians(pharmacy);
     pharmacy.updateSettings(settings);
-    pharmacy.changeBoard(() => createSampleBoard());
+    pharmacy.changeBoard(() => board);
 
     render(
         <ThemeProvider theme={theme}>
@@ -92,6 +93,13 @@ describe('PrintSheet', () => {
         expect(noteRows[4]).toHaveTextContent('TPRby noonSam L.');
         expect(noteRows[10]).toHaveTextContent('Order supplies for the week ahead');
         expect(noteRows[12]).toHaveTextContent('');
+    });
+
+    it('prints "All" for a note that goes to everyone', () => {
+        renderPrintSheet({}, setNoteForEveryone(createSampleBoard(), 4, true));
+        const [, , , notes] = screen.getAllByRole('table', HIDDEN);
+
+        expect(within(notes).getAllByRole('row', HIDDEN)[5]).toHaveTextContent('TPRby noonAll');
     });
 
     it('leaves out the zones and the sections the pharmacy has turned off', () => {

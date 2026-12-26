@@ -15,8 +15,9 @@ const BACKUP_APP = 'zone-assignment';
  * shape changes, and keep lib/stored.ts able to read the older versions:
  *
  * - 2: the settings gained hasShortPdfTimes.
+ * - 3: the settings gained autogeneration.
  */
-export const BACKUP_VERSION = 2;
+export const BACKUP_VERSION = 3;
 
 export interface Backup {
     app: typeof BACKUP_APP;

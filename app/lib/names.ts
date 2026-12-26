@@ -35,8 +35,21 @@ export const technicianNamesSchema = z.object({
     abbreviation: z.string().trim().max(ABBREVIATION_MAX_LENGTH),
 }) satisfies z.ZodType<TechnicianNames, TechnicianNames>;
 
+/**
+ * How many letters of each name an abbreviation takes: one and one for "JD".
+ */
+interface LetterCounts {
+    firstName: number;
+    lastName: number;
+}
+
+type FullName = Pick<Technician, 'firstName' | 'lastName'>;
+
 // Names that differ only by capitals or accents sort together, as on a printed roster.
 const NAME_COLLATOR = new Intl.Collator('en', { sensitivity: 'base' });
+
+// The fewest letters first, and more of the last name before more of the first. Jane Doe: "JD", "JDO", "JAD", "JDOE".
+const LETTER_COUNTS: readonly LetterCounts[] = listLetterCounts();
 
 /**
  * Finds a technician by id. Undefined when they are no longer on the roster.
@@ -91,10 +104,38 @@ export function formatExportName(technician: Technician | undefined): string {
 }
 
 /**
- * A technician's initials, like "JD". The roster shows them when there is no abbreviation.
+ * Abbreviations for people who are joining the roster: their initials, like "JD". Where someone else has the same
+ * initials, each gets as many more letters as tell them apart: "JDO" and "JDA", or "JAD" and "JOD" when the last name
+ * is the same too. They are all in capitals. An abbreviation someone on the roster has is given to no one else.
+ *
+ * @param people who is joining, in the order of the abbreviations returned
+ * @returns '' for someone whose name no letters tell apart from another's
  */
-export function formatInitials(technician: Technician): string {
-    return (technician.firstName.charAt(0) + technician.lastName.charAt(0)).toUpperCase();
+export function abbreviateNames(people: readonly FullName[], technicians: readonly Technician[]): string[] {
+    const abbreviations = people.map(() => '');
+    const everyone: readonly FullName[] = [...people, ...technicians];
+
+    for (const letterCounts of LETTER_COUNTS) {
+        if (!abbreviations.includes('')) {
+            break;
+        }
+
+        // What these letters make of everyone's name. Someone's is theirs only when no other name makes the same.
+        const candidates = everyone.map((person) => abbreviate(person, letterCounts));
+        const used = [...technicians.map((technician) => technician.abbreviation), ...abbreviations];
+
+        for (const [index, candidate] of candidates.slice(0, people.length).entries()) {
+            const isSharedName = candidates.some(
+                (other, otherIndex) => otherIndex !== index && isSameText(other, candidate)
+            );
+            const isUsed = used.some((abbreviation) => isSameText(abbreviation, candidate));
+            if (abbreviations[index] === '' && !isSharedName && !isUsed) {
+                abbreviations[index] = candidate;
+            }
+        }
+    }
+
+    return abbreviations;
 }
 
 /**
@@ -107,4 +148,36 @@ export function formatRosterName(technician: Technician, rosterOrder: RosterOrde
             : `${technician.firstName} ${technician.lastName}`;
 
     return technician.abbreviation ? `${name} (${technician.abbreviation})` : name;
+}
+
+function listLetterCounts(): LetterCounts[] {
+    const letterCounts: LetterCounts[] = [];
+    for (let length = 2; length <= ABBREVIATION_MAX_LENGTH; length += 1) {
+        for (let firstName = 1; firstName < length; firstName += 1) {
+            letterCounts.push({ firstName, lastName: length - firstName });
+        }
+    }
+
+    return letterCounts;
+}
+
+function abbreviate({ firstName, lastName }: FullName, letterCounts: LetterCounts): string {
+    return takeLetters(firstName, letterCounts.firstName) + takeLetters(lastName, letterCounts.lastName);
+}
+
+/**
+ * The first letters of a name, in capitals: "DE" from "de la Cruz", "ON" from "O'Neil".
+ */
+function takeLetters(name: string, count: number): string {
+    // Capitals first: a letter can become two of them, and the count is of what is written.
+    const letters = name.normalize('NFC').toUpperCase().match(/\p{L}/gu) ?? [];
+
+    return letters.slice(0, count).join('');
+}
+
+/**
+ * Whether two texts read the same, capitals and accents aside.
+ */
+function isSameText(text: string, other: string): boolean {
+    return NAME_COLLATOR.compare(text, other) === 0;
 }

@@ -59,7 +59,7 @@ function ZoneTable({ timeSlots, settings }: ZoneTableProps) {
                                         />
                                         <Typography
                                             variant='caption'
-                                            color='text.disabled'
+                                            color='textDisabled'
                                             sx={{ lineHeight: 1, textAlign: 'center' }}
                                         >
                                             to

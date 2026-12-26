@@ -1,13 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
 import { addTimeSlot, assignTechnician, createBlankBoard, setIc3Amount } from '@/lib/board';
+import type { Technician } from '@/lib/records';
+import { readWeeklySchedule } from '@/lib/schedule';
 import { DEFAULT_SETTINGS } from '@/lib/settings';
 import { createPharmacy } from '@/state/pharmacy';
 import { getBoardKey, createMemoryStorage, ROSTER_KEY, SETTINGS_KEY } from '@/state/storage';
 import { createSampleBoard } from '@/testing/sampleBoard';
+import { layOutSchedule } from '@/testing/sampleSchedule';
 
 const TODAY = '2026-11-12';
+const SATURDAY = '2026-11-14';
 const JANE = { firstName: 'Jane', lastName: 'Doe', abbreviation: 'JD' };
 const SAM = { firstName: 'Sam', lastName: 'Adams', abbreviation: '' };
+
+/** The sample week's schedule, which starts today. Jane Doe is on it, with five technicians the tests' roster lacks. */
+const SCHEDULE = readWeeklySchedule(layOutSchedule(), new Date(2026, 10, 12));
 
 /**
  * The pharmacy's data on its own storage, with a clock the test controls. Each change is one second after the last,
@@ -24,6 +31,10 @@ function createTestPharmacy(storage: Storage | null = createMemoryStorage()) {
     });
 
     return { pharmacy, storage, clock };
+}
+
+function describeTechnician({ id, firstName, lastName, abbreviation }: Technician): string {
+    return `${id} ${firstName} ${lastName} (${abbreviation})`;
 }
 
 describe('pharmacy', () => {
@@ -194,6 +205,181 @@ describe('pharmacy', () => {
         pharmacy.undo();
         expect(pharmacy.getState().board.timeSlots).toHaveLength(9);
         expect(pharmacy.copyBoardFrom('2026-01-01')).toBe(false);
+    });
+
+    it("fills the chosen days' boards in from a schedule, and adds the technicians the roster lacks", () => {
+        const { pharmacy, storage } = createTestPharmacy();
+        const jane = pharmacy.addTechnician(JANE);
+        const listener = vi.fn();
+        pharmacy.subscribe(listener);
+
+        const result = pharmacy.importSchedule(SCHEDULE, [TODAY, SATURDAY]);
+
+        // Everyone in on the two days who is not Jane, with the ids after hers and their initials as abbreviation.
+        expect(result.addedTechnicians.map(describeTechnician)).toEqual([
+            '2 Samuel Lee (SL)',
+            '3 Maria Garcia-Lopez (MG)',
+            '4 Alejandro Hernandez (AH)',
+            '5 Ana De La Cruz (AD)',
+            "6 Pat O'Neil (PO)",
+        ]);
+        expect(result).toMatchObject({ shownZones: [], unsavedDates: [] });
+        expect(listener).toHaveBeenCalledTimes(1);
+
+        const state = pharmacy.getState();
+        expect(state.technicians).toHaveLength(6);
+        expect(state.technicians.find((technician) => technician.id === 4)).toMatchObject({
+            abbreviation: 'AH',
+            role: 'Tech',
+        });
+        expect(state.savedBoardDates).toEqual([SATURDAY, TODAY]);
+        expect(state.board.timeSlots.slice(0, 2)).toMatchObject([
+            { startTime: '09:00', endTime: '10:00' },
+            { startTime: '10:00', endTime: '12:00' },
+        ]);
+
+        // Jane opens today, so she is on the board from 9:00 with the id she already had.
+        const opening = state.board.timeSlots[0].assignments;
+        expect([...opening.outWindow, ...opening.fill1].sort((a, b) => a - b)).toEqual([jane.id, 2]);
+
+        const reopened = createTestPharmacy(storage).pharmacy;
+        reopened.openBoard(SATURDAY);
+        expect(reopened.getState().board.timeSlots[0]).toMatchObject({ startTime: '09:00', endTime: '11:00' });
+        expect(reopened.getState().technicians).toHaveLength(6);
+        expect(reopened.addTechnician(SAM).id).toBe(7);
+    });
+
+    it('gives someone a schedule adds more letters where the roster has their initials or their abbreviation', () => {
+        const { pharmacy } = createTestPharmacy();
+
+        // Her initials are Samuel Lee's, and her abbreviation is what Alejandro Hernandez's would be.
+        const sara = pharmacy.addTechnician({ firstName: 'Sara', lastName: 'Long', abbreviation: 'AH' });
+
+        expect(pharmacy.importSchedule(SCHEDULE, [TODAY]).addedTechnicians.map(describeTechnician)).toEqual([
+            '2 Jane Doe (JD)',
+            '3 Samuel Lee (SLE)',
+            '4 Maria Garcia-Lopez (MG)',
+            '5 Alejandro Hernandez (AHE)',
+            '6 Ana De La Cruz (AD)',
+            "7 Pat O'Neil (PO)",
+        ]);
+        expect(pharmacy.getState().technicians.find((technician) => technician.id === sara.id)).toEqual(sara);
+    });
+
+    it("works a schedule's boards out by the settings' autogeneration configuration", () => {
+        const { pharmacy } = createTestPharmacy();
+        const findNote = (what: string) => pharmacy.getState().board.notes.find((note) => note.what === what);
+        const listSlotTimes = () =>
+            pharmacy
+                .getState()
+                .board.timeSlots.filter((slot) => slot.startTime !== '')
+                .map((slot) => `${slot.startTime}-${slot.endTime}`);
+
+        pharmacy.importSchedule(SCHEDULE, [TODAY, SATURDAY]);
+        const usual = pharmacy.getState().board;
+        expect(findNote('MQ')?.when).toBe('Opening');
+        expect(findNote('OOS/PFL')).toMatchObject({ when: '4 PM', technicianIds: [5] });
+        expect(findNote('PCP')?.when).toBe('8 PM');
+
+        const defaults = DEFAULT_SETTINGS.autogeneration;
+        pharmacy.updateSettings({
+            closeTime: '20:00',
+            autogeneration: {
+                ...defaults,
+                hasLunch: false,
+                hasDelivery: false,
+                tasks: {
+                    ...defaults.tasks,
+                    MQ: { due: 'text', when: 'By 10 AM' },
+                    TPR: { due: 'closing', minutesBeforeClosing: 120 },
+                },
+            },
+        });
+
+        // A board that is already generated stays as it is until it is generated again.
+        expect(pharmacy.getState().board).toBe(usual);
+
+        pharmacy.importSchedule(SCHEDULE, [TODAY, SATURDAY]);
+        expect(findNote('MQ')?.when).toBe('By 10 AM');
+        expect(findNote('OOS/PFL')).toMatchObject({ when: '', technicianIds: [] });
+
+        // PCP is due an hour before the pharmacy closes by its settings, at 8:00 now, and TPR two hours before.
+        expect(findNote('PCP')?.when).toBe('7 PM');
+        expect(findNote('TPR')?.when).toBe('6 PM');
+
+        // The Saturday no longer has a slot that ends with lunch.
+        pharmacy.openBoard(SATURDAY);
+        expect(listSlotTimes()).toEqual(['09:00-11:00', '11:00-13:00', '13:00-15:00', '15:00-18:00']);
+    });
+
+    it("keeps the boards it generates within the pharmacy's opening hours", () => {
+        const { pharmacy } = createTestPharmacy();
+        pharmacy.updateSettings({ openTime: '10:00', closeTime: '20:00' });
+        pharmacy.importSchedule(SCHEDULE, [TODAY]);
+        const timeSlots = pharmacy.getState().board.timeSlots.filter((slot) => slot.startTime !== '');
+
+        // The Thursday's technicians are in from 9:00 AM to 9:00 PM.
+        expect(timeSlots[0].startTime).toBe('10:00');
+        expect(timeSlots.at(-1)?.endTime).toBe('20:00');
+    });
+
+    it('fills a board in again without adding anyone twice, and undoes the open board only', () => {
+        const { pharmacy } = createTestPharmacy();
+        pharmacy.importSchedule(SCHEDULE, [TODAY, SATURDAY]);
+
+        expect(pharmacy.importSchedule(SCHEDULE, [TODAY, SATURDAY]).addedTechnicians).toEqual([]);
+        expect(pharmacy.getState().technicians).toHaveLength(6);
+        expect(pharmacy.getState().canUndo).toBe(true);
+
+        pharmacy.undo();
+        expect(pharmacy.getState().board).toEqual(createBlankBoard());
+        expect(pharmacy.getState().technicians).toHaveLength(6);
+
+        pharmacy.openBoard(SATURDAY);
+        expect(pharmacy.getState().canUndo).toBe(false);
+        expect(pharmacy.getState().board.timeSlots[0].startTime).toBe('09:00');
+    });
+
+    it('keeps what a board had beside its time slots and tasks, and adds no board for a day with nobody in', () => {
+        const { pharmacy } = createTestPharmacy();
+        pharmacy.openBoard(SATURDAY);
+        pharmacy.changeBoard((board) => setIc3Amount(board, 'F1', '20'));
+        pharmacy.openBoard(TODAY);
+
+        // Nobody is scheduled on the Tuesday.
+        pharmacy.importSchedule(SCHEDULE, [SATURDAY, '2026-11-17']);
+
+        expect(pharmacy.getState().savedBoardDates).toEqual([SATURDAY]);
+        expect(pharmacy.getState()).toMatchObject({ isBoardSaved: false, canUndo: false });
+        pharmacy.openBoard(SATURDAY);
+        expect(pharmacy.getState().board.ic3Calls.F1.amount).toBe('20');
+        expect(pharmacy.getState().board.timeSlots[3]).toMatchObject({ startTime: '16:00', endTime: '18:00' });
+    });
+
+    it('turns a zone on again when a schedule puts someone in it', () => {
+        const { pharmacy } = createTestPharmacy();
+        pharmacy.updateSettings({ hiddenZones: ['red', 'yellow'] });
+
+        // Three are in on the Saturday, which needs no Yellow Zone. Today has four in the zones from 11:00.
+        expect(pharmacy.importSchedule(SCHEDULE, [SATURDAY]).shownZones).toEqual([]);
+        expect(pharmacy.importSchedule(SCHEDULE, [TODAY]).shownZones).toEqual(['yellow']);
+        expect(pharmacy.getState().settings.hiddenZones).toEqual(['red']);
+    });
+
+    it('says which days of a schedule the browser refused to save', () => {
+        const { pharmacy, storage } = createTestPharmacy();
+        pharmacy.importSchedule(SCHEDULE, [TODAY]);
+        const setItem = vi.spyOn(storage!, 'setItem').mockImplementation((key) => {
+            if (key === getBoardKey(SATURDAY)) {
+                throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+            }
+        });
+
+        const result = pharmacy.importSchedule(SCHEDULE, [SATURDAY, '2026-11-15']);
+        setItem.mockRestore();
+
+        expect(result.unsavedDates).toEqual([SATURDAY]);
+        expect(pharmacy.getState().storageStatus).toBe('saved');
     });
 
     it('puts everything into a backup, and restores a browser from one', () => {

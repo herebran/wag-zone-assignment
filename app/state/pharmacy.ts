@@ -7,9 +7,14 @@
 import { createBackup, type Backup } from '@/lib/backup';
 import { createBlankBoard } from '@/lib/board';
 import { toIsoDate } from '@/lib/dates';
-import { DEFAULT_ROLE, sortTechnicians, type TechnicianNames } from '@/lib/names';
-import type { Board, SavedBoard, Settings, Technician } from '@/lib/records';
+import { abbreviateNames, DEFAULT_ROLE, sortTechnicians, type TechnicianNames } from '@/lib/names';
+import type { Board, SavedBoard, Settings, Technician, ZoneKey } from '@/lib/records';
+import { fillBoardFromShifts } from '@/lib/rotation';
+import type { WeeklySchedule } from '@/lib/schedule';
+import { listScheduledOn, listWorkShifts, matchRoster } from '@/lib/scheduleImport';
 import { readRoster, readSavedBoard, readSettings, type StoredRoster } from '@/lib/stored';
+import { findClosingMinutes, findOpeningMinutes } from '@/lib/times';
+import { ZONES } from '@/lib/zones';
 import { canRedo, canUndo, createHistory, getCurrentStep, recordStep, redoStep, undoStep } from '@/state/history';
 import {
     findBoardDate,
@@ -63,6 +68,20 @@ export interface PharmacyOptions {
     now?: () => Date;
 }
 
+/**
+ * What filling boards in from a schedule changed besides the boards.
+ */
+export interface ScheduleImport {
+    /** The technicians on the schedule that the roster did not have, now added to it. */
+    addedTechnicians: readonly Technician[];
+
+    /** The zones that were turned off and are on again, because someone is now assigned to them. */
+    shownZones: readonly ZoneKey[];
+
+    /** The days whose board the browser refused to save. */
+    unsavedDates: readonly string[];
+}
+
 export interface Pharmacy {
     /** Calls the listener after every change. Returns a function that stops it. */
     subscribe: (listener: () => void) => () => void;
@@ -102,6 +121,16 @@ export interface Pharmacy {
      * @returns false when that day has no saved board
      */
     copyBoardFrom: (sourceDate: string) => boolean;
+
+    /**
+     * Fills boards in from a week's schedule: each day's time slots, stations and tasks (lib/rotation.ts), worked out
+     * by the settings' autogeneration configuration. The technicians the roster lacks are added to it, each with an
+     * abbreviation made from their name. Undo takes back the change to the open board. Another day's board is saved as
+     * it is filled in, over the one that day had.
+     *
+     * @param boardDates the days of the schedule to fill in
+     */
+    importSchedule: (schedule: WeeklySchedule, boardDates: readonly string[]) => ScheduleImport;
 
     createBackup: () => Backup;
 
@@ -235,17 +264,50 @@ export function createPharmacy({
         });
     }
 
-    function changeBoard(change: (board: Board) => Board, typedField?: string): void {
+    /**
+     * Changes the open board and saves it, as a step undo can take back.
+     *
+     * @returns false when the change changed nothing
+     */
+    function changeOpenBoard(change: (board: Board) => Board, typedField: string | null, changedAt: Date): boolean {
         const board = getCurrentStep(history);
         const changed = change(board);
         if (changed === board) {
-            return;
+            return false;
         }
 
-        const changedAt = now();
-        history = recordStep(history, changed, typedField ?? null, changedAt.getTime());
+        history = recordStep(history, changed, typedField, changedAt.getTime());
         saveBoard(changedAt);
-        publish();
+        return true;
+    }
+
+    function changeBoard(change: (board: Board) => Board, typedField?: string): void {
+        if (changeOpenBoard(change, typedField ?? null, now())) {
+            publish();
+        }
+    }
+
+    /**
+     * Changes the saved board of a day that is not open, or a blank one, and saves it.
+     *
+     * @returns false when the browser refused to save it
+     */
+    function changeSavedBoard(date: string, change: (board: Board) => Board, changedAt: Date): boolean {
+        const board = readSaved(date)?.board ?? createBlankBoard();
+        const changed = change(board);
+        if (changed === board) {
+            return true;
+        }
+
+        // This board is not on the screen. If the browser refuses it, the caller says so, and the top bar is left
+        // to tell of what is on the screen.
+        const savedBoard: SavedBoard = { updatedAt: changedAt.toISOString(), board: changed };
+        const isSaved = writeStoredJson(dataStorage, getBoardKey(date), savedBoard);
+        if (isSaved && !savedBoardDates.includes(date)) {
+            savedBoardDates = [...savedBoardDates, date].sort().reverse();
+        }
+
+        return isSaved;
     }
 
     return {
@@ -344,6 +406,72 @@ export function createPharmacy({
 
             changeBoard(() => source.board);
             return true;
+        },
+
+        importSchedule(schedule, boardDates) {
+            const changedAt = now();
+
+            // Everyone on the chosen days' boards needs an id: their own from the roster, or a new one.
+            const matches = matchRoster(schedule.technicians, roster.technicians);
+            const technicianIds = new Map(matches.map((match) => [match.scheduled, match.technician.id]));
+            const newPeople = listScheduledOn(schedule, boardDates).filter((person) => !technicianIds.has(person));
+            const abbreviations = abbreviateNames(newPeople, roster.technicians);
+            const addedTechnicians = newPeople.map(({ firstName, lastName }, index): Technician => {
+                const id = roster.nextTechnicianId + index;
+                const createdAt = changedAt.toISOString();
+
+                return { id, firstName, lastName, abbreviation: abbreviations[index], role: DEFAULT_ROLE, createdAt };
+            });
+            for (const [index, person] of newPeople.entries()) {
+                technicianIds.set(person, addedTechnicians[index].id);
+            }
+            if (addedTechnicians.length > 0) {
+                roster = {
+                    nextTechnicianId: roster.nextTechnicianId + addedTechnicians.length,
+                    technicians: [...roster.technicians, ...addedTechnicians],
+                };
+                technicians = sortTechnicians(roster.technicians, settings.rosterOrder);
+                write(ROSTER_KEY, roster);
+            }
+
+            const usedZones = new Set<ZoneKey>();
+            const unsavedDates: string[] = [];
+            for (const day of schedule.days.filter(({ date }) => boardDates.includes(date))) {
+                const shifts = listWorkShifts(day, technicianIds);
+                const fillBoard = (board: Board) => {
+                    const { clockFormat, autogeneration } = settings;
+                    const filled = fillBoardFromShifts(board, shifts, {
+                        boardDate: day.date,
+                        clockFormat,
+                        autogeneration,
+                        openingMinutes: findOpeningMinutes(settings),
+                        closingMinutes: findClosingMinutes(settings),
+                    });
+                    for (const zone of ZONES) {
+                        if (filled.timeSlots.some((slot) => slot.assignments[zone.key].length > 0)) {
+                            usedZones.add(zone.key);
+                        }
+                    }
+
+                    return filled;
+                };
+
+                if (day.date === boardDate) {
+                    changeOpenBoard(fillBoard, null, changedAt);
+                } else if (!changeSavedBoard(day.date, fillBoard, changedAt)) {
+                    unsavedDates.push(day.date);
+                }
+            }
+
+            // A zone that is turned off would hide the people the schedule put there.
+            const shownZones = settings.hiddenZones.filter((key) => usedZones.has(key));
+            if (shownZones.length > 0) {
+                settings = { ...settings, hiddenZones: settings.hiddenZones.filter((key) => !usedZones.has(key)) };
+                write(SETTINGS_KEY, settings);
+            }
+
+            publish();
+            return { addedTechnicians, shownZones, unsavedDates };
         },
 
         createBackup() {

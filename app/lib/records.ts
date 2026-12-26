@@ -63,6 +63,9 @@ export interface Note {
     isFixed: boolean;
     when: string;
     technicianIds: readonly number[];
+
+    /** True when the row is for everyone, written "All" where the names go. It then has no names of its own. */
+    isForEveryone: boolean;
 }
 
 /**
@@ -107,6 +110,66 @@ export type TimeStepMinutes = 15 | 30 | 60;
 export type ExportStyle = 'list' | 'pdf';
 
 /**
+ * The rows of "Other notes and priorities" that a schedule gives out, by their names on the sheet.
+ */
+export type TaskName = 'Exception counts' | 'WCB/CMD' | 'PCP' | 'OOS/PFL' | 'TPR' | 'Deletes' | 'MQ' | 'MSC';
+
+/**
+ * When one task is due on a board filled in from a schedule (lib/rotation.ts): with the delivery, some time before
+ * the pharmacy closes, or as a text of the pharmacy's own says. For the first two the board gets the time of its own
+ * day ("8 PM"). An empty text writes nothing.
+ */
+export type TaskSettings =
+    | { due: 'delivery' }
+    | { due: 'closing'; minutesBeforeClosing: number }
+    | { due: 'text'; when: string };
+
+/**
+ * Who a task goes to on a board filled in from a schedule (lib/rotation.ts): whoever has the delivery, everyone who
+ * opens, one of them, one of those in before noon, a share of everyone in turn, one to three technicians, or everyone,
+ * written "All".
+ */
+export type TaskAssignee =
+    | 'delivery'
+    | 'openers'
+    | 'oneOpener'
+    | 'morning'
+    | 'shared'
+    | 'oneTechnician'
+    | 'twoTechnicians'
+    | 'threeTechnicians'
+    | 'everyone';
+
+/**
+ * What "Generate from schedule" goes by to work out a day (lib/rotation.ts): the pharmacy's lunch, its delivery, and
+ * when each task is due and who it goes to. The Settings tab calls it "Board generation". Times are 'HH:MM' on the
+ * 24-hour clock.
+ */
+export interface AutogenerationSettings {
+    /** Whether the pharmacy closes for lunch. No time slot runs through lunch. */
+    hasLunch: boolean;
+    lunchStartTime: string;
+    lunchEndTime: string;
+
+    /** Whether a technician is in charge of the delivery, with no station until it is due. */
+    hasDelivery: boolean;
+
+    /** When the shift in charge of the delivery starts. */
+    deliveryStartTime: string;
+
+    /** When the delivery is due. */
+    deliveryEndTime: string;
+
+    /**
+     * Whether someone in before that shift starts, and still in when the delivery is due, can have it too: a morning
+     * technician in place of the one who comes in at noon.
+     */
+    canEarlierShiftsTakeDelivery: boolean;
+    tasks: Readonly<Record<TaskName, TaskSettings>>;
+    assignees: Readonly<Record<TaskName, TaskAssignee>>;
+}
+
+/**
  * How the pharmacy uses the board. The settings apply to every day's board.
  */
 export interface Settings {
@@ -135,4 +198,7 @@ export interface Settings {
      * because "17" does not read as a time.
      */
     hasShortPdfTimes: boolean;
+
+    /** Read when boards are generated from a schedule. A board already generated is not changed by it. */
+    autogeneration: AutogenerationSettings;
 }

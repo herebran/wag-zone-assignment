@@ -1,7 +1,17 @@
 /**
  * The settings a pharmacy starts with, and the label and hint of each choice on the Settings tab.
  */
-import type { ClockFormat, ExportStyle, NameStyle, RosterOrder, Settings, TimeStepMinutes } from '@/lib/records';
+import { formatDuration } from 'date-fns';
+import type {
+    ClockFormat,
+    ExportStyle,
+    NameStyle,
+    RosterOrder,
+    Settings,
+    TaskAssignee,
+    TimeStepMinutes,
+} from '@/lib/records';
+import { MINUTES_PER_HOUR } from '@/lib/times';
 
 export const DEFAULT_SETTINGS: Settings = {
     openTime: '08:00',
@@ -17,6 +27,36 @@ export const DEFAULT_SETTINGS: Settings = {
     hiddenZones: [],
     exportStyle: 'list',
     hasShortPdfTimes: true,
+
+    autogeneration: {
+        hasLunch: true,
+        lunchStartTime: '13:30',
+        lunchEndTime: '14:00',
+        hasDelivery: true,
+        deliveryStartTime: '12:00',
+        deliveryEndTime: '16:00',
+        canEarlierShiftsTakeDelivery: false,
+        tasks: {
+            'Exception counts': { due: 'delivery' },
+            'WCB/CMD': { due: 'text', when: 'Morning' },
+            PCP: { due: 'closing', minutesBeforeClosing: 60 },
+            'OOS/PFL': { due: 'delivery' },
+            TPR: { due: 'closing', minutesBeforeClosing: 60 },
+            Deletes: { due: 'closing', minutesBeforeClosing: 60 },
+            MQ: { due: 'text', when: 'Opening' },
+            MSC: { due: 'text', when: 'Opening' },
+        },
+        assignees: {
+            'Exception counts': 'delivery',
+            'WCB/CMD': 'morning',
+            PCP: 'everyone',
+            'OOS/PFL': 'delivery',
+            TPR: 'shared',
+            Deletes: 'shared',
+            MQ: 'openers',
+            MSC: 'oneOpener',
+        },
+    },
 };
 
 /**
@@ -84,4 +124,38 @@ export const EXPORT_STYLES: readonly SettingChoice<ExportStyle>[] = [
         label: 'Original board (PDF)',
         hint: "Walgreens's own printed board with this day's board written on it, in abbreviations as when it is filled in by hand. It has room for 8 time slots and one note of your own.",
     },
+];
+
+/** How long before the pharmacy closes a task can be due, in minutes: the choices the Settings tab offers. */
+export const MINUTES_BEFORE_CLOSING: readonly number[] = [0, 30, 60, 120, 180];
+
+/** The choice a task starts with when it is set to be due before closing. */
+export const DEFAULT_MINUTES_BEFORE_CLOSING = 60;
+
+/**
+ * A time before closing as the Settings tab offers it: "1 hour before closing", or "At closing" for none.
+ */
+export function describeBeforeClosing(minutes: number): string {
+    if (minutes === 0) {
+        return 'At closing';
+    }
+
+    const hours = Math.floor(minutes / MINUTES_PER_HOUR);
+
+    return `${formatDuration({ hours, minutes: minutes % MINUTES_PER_HOUR })} before closing`;
+}
+
+/**
+ * Who a task can go to on a generated board, in the order the Settings tab lists them.
+ */
+export const TASK_ASSIGNEES: readonly Pick<SettingChoice<TaskAssignee>, 'value' | 'label'>[] = [
+    { value: 'delivery', label: 'Delivery technician' },
+    { value: 'openers', label: 'All openers' },
+    { value: 'oneOpener', label: '1 opener' },
+    { value: 'morning', label: '1 morning technician' },
+    { value: 'shared', label: 'Split across technicians' },
+    { value: 'oneTechnician', label: '1 technician' },
+    { value: 'twoTechnicians', label: '2 technicians' },
+    { value: 'threeTechnicians', label: '3 technicians' },
+    { value: 'everyone', label: 'All technicians on shift' },
 ];

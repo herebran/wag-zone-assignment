@@ -9,13 +9,24 @@ import * as z from 'zod';
 import { createBlankBoard } from '@/lib/board';
 import { isIsoDate } from '@/lib/dates';
 import { DEFAULT_ROLE, technicianNamesSchema } from '@/lib/names';
-import type { Board, SavedBoard, Settings, Technician } from '@/lib/records';
+import type {
+    AutogenerationSettings,
+    Board,
+    SavedBoard,
+    Settings,
+    TaskName,
+    TaskSettings,
+    Technician,
+} from '@/lib/records';
 import {
     CLOCK_FORMATS,
+    DEFAULT_MINUTES_BEFORE_CLOSING,
     DEFAULT_SETTINGS,
     EXPORT_STYLES,
+    MINUTES_BEFORE_CLOSING,
     NAME_STYLES,
     ROSTER_ORDERS,
+    TASK_ASSIGNEES,
     TIME_STEPS,
     type SettingChoice,
 } from '@/lib/settings';
@@ -61,7 +72,7 @@ function createListSchema<Item>(itemSchema: z.ZodType<Item>) {
 /**
  * One of a setting's choices (lib/settings.ts), or the fallback for anything else.
  */
-function createChoiceSchema<Value>(choices: readonly SettingChoice<Value>[], fallback: Value) {
+function createChoiceSchema<Value>(choices: readonly Pick<SettingChoice<Value>, 'value'>[], fallback: Value) {
     return z.custom<Value>((value) => choices.some((choice) => choice.value === value)).catch(fallback);
 }
 
@@ -100,12 +111,14 @@ const thresholdSchema = createRecordSchema({ under: textSchema, above: textSchem
 
 const ic3CallSchema = createRecordSchema({ amount: textSchema, technicianIds: technicianIdsSchema });
 
+/** A note for everyone has no names of its own, as the board keeps it. */
 const noteSchema = createRecordSchema({
     what: textSchema,
     isFixed: z.boolean().catch(false),
     when: textSchema,
     technicianIds: technicianIdsSchema,
-});
+    isForEveryone: z.boolean().catch(false),
+}).transform((note) => (note.isForEveryone ? { ...note, technicianIds: [] } : note));
 
 /**
  * A board. One with no time slots or no notes gets the blank board's, because the sheet always has its grid and its
@@ -168,6 +181,101 @@ const rosterSchema: z.ZodType<StoredRoster> = createRecordSchema({
     return { nextTechnicianId: Math.max(roster.nextTechnicianId, highestId + 1), technicians };
 });
 
+const DEFAULT_AUTOGENERATION = DEFAULT_SETTINGS.autogeneration;
+
+/**
+ * When a task is due. One that is missing or makes no sense is the task's default. A time before closing that is not
+ * offered is the usual one, and a text that is missing is empty.
+ *
+ * A task was first saved as a text alone, then as a text that could be automatic. An empty or an automatic one got the
+ * time the task was due, so it reads as the task's default. Any other is the pharmacy's own text.
+ */
+function createTaskSchema(what: TaskName) {
+    const fallback = DEFAULT_AUTOGENERATION.tasks[what];
+
+    return createRecordSchema({
+        due: z.enum(['delivery', 'closing', 'text']).optional().catch(undefined),
+        minutesBeforeClosing: z
+            .number()
+            .refine((minutes) => MINUTES_BEFORE_CLOSING.includes(minutes))
+            .catch(DEFAULT_MINUTES_BEFORE_CLOSING),
+        when: z.string().optional().catch(undefined),
+        isAutomatic: z.boolean().optional().catch(undefined),
+    }).transform(({ due, minutesBeforeClosing, when, isAutomatic }): TaskSettings => {
+        switch (due) {
+            case 'delivery':
+                return { due };
+            case 'closing':
+                return { due, minutesBeforeClosing };
+            case 'text':
+                return { due, when: when ?? '' };
+            default: {
+                const hadTime = fallback.due !== 'text' && (isAutomatic ?? when === '');
+
+                return when === undefined || hadTime ? fallback : { due: 'text', when };
+            }
+        }
+    });
+}
+
+/**
+ * What a schedule's boards are worked out by. A lunch or a delivery that would end before it starts gets its default
+ * times, both of them.
+ */
+const autogenerationSchema: z.ZodType<AutogenerationSettings> = createRecordSchema({
+    hasLunch: z.boolean().catch(DEFAULT_AUTOGENERATION.hasLunch),
+    lunchStartTime: createTimeSchema(DEFAULT_AUTOGENERATION.lunchStartTime),
+    lunchEndTime: createTimeSchema(DEFAULT_AUTOGENERATION.lunchEndTime),
+    hasDelivery: z.boolean().catch(DEFAULT_AUTOGENERATION.hasDelivery),
+    deliveryStartTime: createTimeSchema(DEFAULT_AUTOGENERATION.deliveryStartTime),
+    deliveryEndTime: createTimeSchema(DEFAULT_AUTOGENERATION.deliveryEndTime),
+    canEarlierShiftsTakeDelivery: z.boolean().catch(DEFAULT_AUTOGENERATION.canEarlierShiftsTakeDelivery),
+    tasks: createRecordSchema({
+        'Exception counts': createTaskSchema('Exception counts'),
+        'WCB/CMD': createTaskSchema('WCB/CMD'),
+        PCP: createTaskSchema('PCP'),
+        'OOS/PFL': createTaskSchema('OOS/PFL'),
+        TPR: createTaskSchema('TPR'),
+        Deletes: createTaskSchema('Deletes'),
+        MQ: createTaskSchema('MQ'),
+        MSC: createTaskSchema('MSC'),
+    }),
+    assignees: createRecordSchema({
+        'Exception counts': createAssigneeSchema('Exception counts'),
+        'WCB/CMD': createAssigneeSchema('WCB/CMD'),
+        PCP: createAssigneeSchema('PCP'),
+        'OOS/PFL': createAssigneeSchema('OOS/PFL'),
+        TPR: createAssigneeSchema('TPR'),
+        Deletes: createAssigneeSchema('Deletes'),
+        MQ: createAssigneeSchema('MQ'),
+        MSC: createAssigneeSchema('MSC'),
+    }),
+}).transform((autogeneration) => {
+    const { lunchStartTime, lunchEndTime, deliveryStartTime, deliveryEndTime } = DEFAULT_AUTOGENERATION;
+    const isLunchInOrder = isBefore(autogeneration.lunchStartTime, autogeneration.lunchEndTime);
+    const isDeliveryInOrder = isBefore(autogeneration.deliveryStartTime, autogeneration.deliveryEndTime);
+
+    return {
+        ...autogeneration,
+        ...(isLunchInOrder ? {} : { lunchStartTime, lunchEndTime }),
+        ...(isDeliveryInOrder ? {} : { deliveryStartTime, deliveryEndTime }),
+    };
+});
+
+/**
+ * Who a task goes to, or the task's default for anything that is not a choice.
+ */
+function createAssigneeSchema(what: TaskName) {
+    return createChoiceSchema(TASK_ASSIGNEES, DEFAULT_AUTOGENERATION.assignees[what]);
+}
+
+/**
+ * Whether a time of day comes before another.
+ */
+function isBefore(time: string, otherTime: string): boolean {
+    return (findTime(time)?.minutes ?? 0) < (findTime(otherTime)?.minutes ?? 0);
+}
+
 /**
  * The settings. One that is missing or not a valid choice gets its default.
  */
@@ -190,6 +298,7 @@ const settingsSchema: z.ZodType<Settings> = createRecordSchema({
         .transform((listed) => ZONES.map((zone) => zone.key).filter((key) => listed.includes(key))),
     exportStyle: createChoiceSchema(EXPORT_STYLES, DEFAULT_SETTINGS.exportStyle),
     hasShortPdfTimes: z.boolean().catch(DEFAULT_SETTINGS.hasShortPdfTimes),
+    autogeneration: autogenerationSchema,
 });
 
 export function readBoard(value: unknown): Board {

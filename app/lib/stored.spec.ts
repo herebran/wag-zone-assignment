@@ -44,7 +44,15 @@ describe('stored', () => {
         expect(board.phlomometer.F1).toEqual({ under: '', above: '15' });
         expect(board.phlomometer.REV).toEqual({ under: '', above: '' });
         expect(board.ic3Calls.FILL).toEqual({ amount: '40', technicianIds: [] });
-        expect(board.notes).toEqual([{ what: 'Inventory', isFixed: false, when: '', technicianIds: [2] }]);
+        expect(board.notes).toEqual([
+            { what: 'Inventory', isFixed: false, when: '', technicianIds: [2], isForEveryone: false },
+        ]);
+
+        // A note for everyone has no names of its own.
+        const forEveryone = readBoard({
+            notes: [{ what: 'PCP', isFixed: true, technicianIds: [2], isForEveryone: true }],
+        });
+        expect(forEveryone.notes[0]).toMatchObject({ technicianIds: [], isForEveryone: true });
     });
 
     it('reads a saved board with the moment of its last change, and none where there is none', () => {
@@ -110,6 +118,111 @@ describe('stored', () => {
 
         // The export once had a grid style. A pharmacy that still has it saved gets the list.
         expect(readSettings({ exportStyle: 'grid' })).toEqual(DEFAULT_SETTINGS);
+    });
+
+    it('reads the autogeneration configuration back, and the defaults for what is missing or makes no sense', () => {
+        const defaults = DEFAULT_SETTINGS.autogeneration;
+        const autogeneration = {
+            hasLunch: false,
+            lunchStartTime: '12:00',
+            lunchEndTime: '13:00',
+            hasDelivery: false,
+            deliveryStartTime: '10:00',
+            deliveryEndTime: '13:00',
+            canEarlierShiftsTakeDelivery: true,
+            tasks: {
+                ...defaults.tasks,
+                MQ: { due: 'text', when: 'By 10 AM' },
+                MSC: { due: 'closing', minutesBeforeClosing: 180 },
+                PCP: { due: 'text', when: '' },
+                TPR: { due: 'closing', minutesBeforeClosing: 0 },
+                'OOS/PFL': { due: 'closing', minutesBeforeClosing: 30 },
+                Deletes: { due: 'delivery' },
+            },
+            assignees: {
+                ...defaults.assignees,
+                PCP: 'shared',
+                TPR: 'twoTechnicians',
+                MSC: 'shared',
+                Deletes: 'delivery',
+            },
+        };
+        expect(readSettings(passThroughJson({ ...DEFAULT_SETTINGS, autogeneration })).autogeneration).toEqual(
+            autogeneration
+        );
+
+        // Settings saved before there was one, and one saved before an earlier shift could have the delivery or a
+        // task could go to anyone.
+        expect(readSettings({ hasNotes: false }).autogeneration).toEqual(defaults);
+        const { canEarlierShiftsTakeDelivery, assignees, ...savedBefore } = autogeneration;
+        expect(canEarlierShiftsTakeDelivery).toBe(true);
+        expect(assignees).not.toEqual(defaults.assignees);
+        expect(readSettings({ autogeneration: savedBefore }).autogeneration).toEqual({
+            ...autogeneration,
+            canEarlierShiftsTakeDelivery: false,
+            assignees: defaults.assignees,
+        });
+
+        // Before a task could go to anyone, a box gave PCP to everyone. Ticked or not, PCP goes to everyone, as it
+        // does by default now.
+        for (const isPcpForEveryone of [true, false]) {
+            const saved = readSettings({ autogeneration: { ...savedBefore, isPcpForEveryone } }).autogeneration;
+            expect(saved.assignees.PCP).toBe('everyone');
+            expect(saved).not.toHaveProperty('isPcpForEveryone');
+        }
+
+        // A task was first saved as a text alone, then as a text that could be automatic. An empty or an automatic
+        // one got the time the task was due, which is its default now. Any other is the pharmacy's own text.
+        const before = readSettings({
+            autogeneration: {
+                tasks: {
+                    'Exception counts': { when: '' },
+                    'OOS/PFL': { isAutomatic: true, when: '' },
+                    PCP: { when: '' },
+                    TPR: { when: 'All day' },
+                    Deletes: { isAutomatic: false, when: '' },
+                    MQ: { when: '' },
+                    MSC: { isAutomatic: false, when: 'First thing' },
+                },
+            },
+        });
+        expect(before.autogeneration.tasks).toEqual({
+            ...defaults.tasks,
+            TPR: { due: 'text', when: 'All day' },
+            Deletes: { due: 'text', when: '' },
+            MQ: { due: 'text', when: '' },
+            MSC: { due: 'text', when: 'First thing' },
+        });
+
+        // A time that is none, a lunch that ends before it starts, tasks that are due by nothing that makes sense (no
+        // text, a time before closing that is not offered) and that go to nobody there is.
+        const read = readSettings({
+            autogeneration: {
+                hasLunch: 'yes',
+                lunchStartTime: '14:00',
+                lunchEndTime: '13:30',
+                deliveryStartTime: 'noon',
+                deliveryEndTime: '18:00',
+                canEarlierShiftsTakeDelivery: 'yes',
+                tasks: {
+                    MQ: { when: 7 },
+                    PCP: 'All day',
+                    TPR: { due: 'closing', minutesBeforeClosing: 45 },
+                    MSC: { due: 'text' },
+                    'WCB/CMD': { due: 'never', when: 'Tuesday' },
+                },
+                assignees: { PCP: 'nobody', MQ: 3, TPR: null },
+            },
+        });
+        expect(read.autogeneration).toEqual({
+            ...defaults,
+            deliveryEndTime: '18:00',
+            tasks: {
+                ...defaults.tasks,
+                MSC: { due: 'text', when: '' },
+                'WCB/CMD': { due: 'text', when: 'Tuesday' },
+            },
+        });
     });
 
     it('takes the default for a setting that is not one of its choices', () => {

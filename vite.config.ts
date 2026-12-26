@@ -37,8 +37,8 @@ export default defineConfig({
     },
     build: {
         // The app is one script, and the service worker keeps it in the browser, so splitting it gains nothing. This
-        // raises the size warning to fit it (about a megabyte). Only the PDF code is a separate script, loaded when a
-        // PDF is first asked for.
+        // raises the size warning to fit it (about a megabyte). Only what writes a PDF and what reads one are scripts
+        // of their own, each loaded when it is first asked for. What reads one runs in a worker, a third script.
         chunkSizeWarningLimit: 1500,
     },
 });

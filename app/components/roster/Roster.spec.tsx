@@ -1,13 +1,24 @@
 import { screen, waitForElementToBeRemoved, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { assignTechnician } from '@/lib/board';
-import { addSampleTechnicians, renderApp, type RenderedApp } from '@/testing/renderApp';
+import { readWeeklySchedule } from '@/lib/schedule';
+import { addSampleTechnicians, renderApp, TODAY, type RenderedApp } from '@/testing/renderApp';
+import { layOutSchedule } from '@/testing/sampleSchedule';
 
 async function openRoster(options?: Parameters<typeof renderApp>[0]): Promise<RenderedApp> {
     const app = renderApp(options);
     await app.user.click(screen.getByRole('tab', { name: 'Technicians' }));
 
     return app;
+}
+
+/**
+ * What the roster's Abbr. column says, a technician a row.
+ */
+function listAbbreviations(): (string | null)[] {
+    const rows = within(screen.getByRole('table', { name: 'Pharmacy roster' })).getAllByRole('row');
+
+    return rows.slice(1).map((row) => within(row).getAllByRole('cell')[1].textContent);
 }
 
 describe('Roster', () => {
@@ -30,7 +41,10 @@ describe('Roster', () => {
         expect(screen.getByText('2 technicians')).toBeInTheDocument();
         const [, janeRow, samRow] = within(screen.getByRole('table', { name: 'Pharmacy roster' })).getAllByRole('row');
         expect(janeRow).toHaveTextContent('Jane DoeJD');
-        expect(samRow).toHaveTextContent('Sam AdamsSA');
+        expect(samRow).toHaveTextContent('Sam Adams');
+
+        // Sam was given no abbreviation, and the list makes none up.
+        expect(listAbbreviations()).toEqual(['JD', '']);
     });
 
     it('asks for both names before it adds anyone, and keeps an abbreviation to eight characters', async () => {
@@ -101,6 +115,39 @@ describe('Roster', () => {
         expect(pharmacy.getState().technicians[0]).toMatchObject({ id: 1, firstName: 'Janet', abbreviation: 'JAN' });
         await user.click(screen.getByRole('tab', { name: 'Zone Board' }));
         expect(screen.getByRole('button', { name: 'JAN' })).toBeInTheDocument();
+    });
+
+    it('shows the abbreviation a schedule gave a technician, in the list as in the edit dialog', async () => {
+        const { user } = await openRoster({
+            prepare: (pharmacy) => {
+                const schedule = readWeeklySchedule(layOutSchedule(), new Date(2026, 10, 12));
+                pharmacy.importSchedule(schedule, [TODAY]);
+            },
+        });
+
+        // Alejandro Hernandez, Ana De La Cruz, Jane Doe, Maria Garcia-Lopez, Pat O'Neil and Samuel Lee.
+        expect(listAbbreviations()).toEqual(['AH', 'AD', 'JD', 'MG', 'PO', 'SL']);
+
+        await user.click(screen.getByRole('button', { name: 'Edit Ana De La Cruz' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Edit technician' });
+        expect(within(dialog).getByRole('textbox', { name: 'Abbreviation (optional)' })).toHaveValue('AD');
+    });
+
+    it('shows no abbreviation for a technician who has none, in the list as in the edit dialog', async () => {
+        const { user } = await openRoster({ prepare: addSampleTechnicians });
+
+        // Jane Doe, Maria Garcia-Lopez and Sam Lee, who has none.
+        expect(listAbbreviations()).toEqual(['JD', 'MGL', '']);
+
+        await user.click(screen.getByRole('button', { name: 'Edit Sam Lee' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Edit technician' });
+        const abbreviation = within(dialog).getByRole('textbox', { name: 'Abbreviation (optional)' });
+        expect(abbreviation).toHaveValue('');
+
+        // One typed there is the one the list then shows.
+        await user.type(abbreviation, 'SL{Enter}');
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(listAbbreviations()).toEqual(['JD', 'MGL', 'SL']);
     });
 
     it('deletes a technician once asked, and the boards that assigned them show them as removed', async () => {

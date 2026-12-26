@@ -13,7 +13,7 @@ import SheetHeading from '@/components/board/SheetHeading';
 import ZoneTableHead from '@/components/board/ZoneTableHead';
 import usePharmacyState from '@/hooks/usePharmacyState';
 import usePrintScale, { PRINT_SCALE_VARIABLE } from '@/hooks/usePrintScale';
-import { IC3_LABELS, IC3_QUEUES, PHLOMOMETER_QUEUES } from '@/lib/board';
+import { EVERYONE_NAME, IC3_LABELS, IC3_QUEUES, PHLOMOMETER_QUEUES } from '@/lib/board';
 import { findTechnician, formatBoardName } from '@/lib/names';
 import type { Board, Settings, TimeSlot } from '@/lib/records';
 import { formatTime } from '@/lib/times';
@@ -155,25 +155,32 @@ const PrintedZoneTable = memo(function PrintedZoneTable({ timeSlots, settings }:
 
 interface PrintedNamesProps {
     technicianIds: readonly number[];
+
+    /** True for a note for everyone, which prints "All". */
+    isForEveryone?: boolean;
     isLead?: boolean;
 }
 
 /**
  * The technicians assigned to one place, written as on the board.
  */
-function PrintedNames({ technicianIds, isLead = false }: PrintedNamesProps) {
+function PrintedNames({ technicianIds, isForEveryone = false, isLead = false }: PrintedNamesProps) {
     const technicians = usePharmacyState((state) => state.technicians);
     const nameStyle = usePharmacyState((state) => state.settings.nameStyle);
+    const names = technicianIds.map((technicianId) => ({
+        key: String(technicianId),
+        name: formatBoardName(findTechnician(technicians, technicianId), nameStyle),
+    }));
 
     return (
         <Stack direction='row' spacing='3px' useFlexGap sx={{ flexWrap: 'wrap' }}>
-            {technicianIds.map((technicianId) => (
+            {(isForEveryone ? [{ key: 'everyone', name: EVERYONE_NAME }] : names).map(({ key, name }) => (
                 <Chip
-                    key={technicianId}
+                    key={key}
                     size='small'
                     variant='outlined'
                     color={isLead ? 'primary' : 'default'}
-                    label={formatBoardName(findTechnician(technicians, technicianId), nameStyle)}
+                    label={name}
                     sx={{ height: 20, maxWidth: '100%', bgcolor: 'common.white', fontSize: '11.5px', fontWeight: 700 }}
                 />
             ))}
@@ -295,7 +302,10 @@ function PrintedNotes({ notes }: PrintedNotesProps) {
                                 </TableCell>
                                 <TableCell>{note.when}</TableCell>
                                 <TableCell>
-                                    <PrintedNames technicianIds={note.technicianIds} />
+                                    <PrintedNames
+                                        technicianIds={note.technicianIds}
+                                        isForEveryone={note.isForEveryone}
+                                    />
                                 </TableCell>
                             </TableRow>
                         ))}

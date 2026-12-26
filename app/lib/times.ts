@@ -5,8 +5,8 @@
  */
 import type { ClockFormat, Settings } from '@/lib/records';
 
-const MINUTES_PER_HOUR = 60;
-const MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR;
+export const MINUTES_PER_HOUR = 60;
+export const MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR;
 
 const SMALLEST_STEP_MINUTES = 15;
 
@@ -44,6 +44,15 @@ function padTwo(number: number): string {
  */
 export function findTime(value: string): ClockTime | undefined {
     return ALL_TIMES.find((time) => time.value === value);
+}
+
+/**
+ * The saved value of the time nearest to a number of minutes since the midnight that starts the day: 525 is '08:45'.
+ */
+export function findTimeAt(minutes: number): string {
+    const index = Math.round(minutes / SMALLEST_STEP_MINUTES);
+
+    return ALL_TIMES[Math.min(Math.max(index, 0), ALL_TIMES.length - 1)].value;
 }
 
 /**
@@ -119,6 +128,33 @@ export function listOfferedTimes({
     const untilMidnight = timesOnStep.filter((time) => time.minutes >= open.minutes && time.minutes < MINUTES_PER_DAY);
     const afterMidnight = timesOnStep.filter((time) => time.minutes <= close.minutes);
     return [...untilMidnight, ...afterMidnight];
+}
+
+/**
+ * When the pharmacy opens, in minutes since the midnight that starts the day. A 24-hour pharmacy opens at that midnight.
+ */
+export function findOpeningMinutes({ openTime, isOpenAllDay }: Pick<Settings, 'openTime' | 'isOpenAllDay'>): number {
+    const open = findTime(openTime);
+
+    return isOpenAllDay || !open ? 0 : open.minutes;
+}
+
+/**
+ * When the pharmacy closes, in minutes since the midnight that starts the day. A pharmacy that closes at or before the
+ * hour it opens closes the day after (1 AM is 1500), and a 24-hour pharmacy at the midnight that ends the day.
+ */
+export function findClosingMinutes({
+    openTime,
+    closeTime,
+    isOpenAllDay,
+}: Pick<Settings, 'openTime' | 'closeTime' | 'isOpenAllDay'>): number {
+    const open = findTime(openTime);
+    const close = findTime(closeTime);
+    if (isOpenAllDay || !open || !close) {
+        return MINUTES_PER_DAY;
+    }
+
+    return close.minutes > open.minutes ? close.minutes : close.minutes + MINUTES_PER_DAY;
 }
 
 /**
