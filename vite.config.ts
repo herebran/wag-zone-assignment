@@ -1,4 +1,5 @@
 import react from '@vitejs/plugin-react';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -11,6 +12,9 @@ import { VitePWA } from 'vite-plugin-pwa';
  * app works without a connection after the first visit. Browsers only run a service worker on https or on localhost.
  */
 export default defineConfig({
+    define: {
+        __GIT_COMMIT__: JSON.stringify(readGitCommit()),
+    },
     plugins: [
         react(),
         VitePWA({
@@ -42,3 +46,20 @@ export default defineConfig({
         chunkSizeWarningLimit: 1500,
     },
 });
+
+/**
+ * The commit the site is built from, in the short form GitHub shows ('51925e8'), for the footer. Cloudflare's builds
+ * give it in WORKERS_CI_COMMIT_SHA; anywhere else git is asked. '' when neither knows, and the footer shows the
+ * version alone.
+ */
+function readGitCommit(): string {
+    try {
+        const commit =
+            process.env.WORKERS_CI_COMMIT_SHA ||
+            execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+        return commit.trim().slice(0, 7);
+    } catch {
+        // No git, or files copied out of the repository.
+        return '';
+    }
+}

@@ -47,7 +47,8 @@ describe('Page', () => {
 
         await user.click(screen.getByRole('tab', { name: 'Settings' }));
         expect(screen.getByRole('heading', { name: 'Operating hours' })).toBeInTheDocument();
-        expect(screen.getByText('v1.0.0')).toBeInTheDocument();
+        // The commit is the build's own (vite.config.ts), so the spec takes it from there.
+        expect(screen.getByText(__GIT_COMMIT__ ? `v1.0.0 (${__GIT_COMMIT__})` : 'v1.0.0')).toBeInTheDocument();
     });
 
     it('prints from the top bar on the Zone Board, and greys Print and Export on the other tabs', async () => {

@@ -20,6 +20,9 @@ import { version } from '../../package.json';
 /** The most width the content takes, in pixels. It is wide enough for the grid's eight stations. */
 const CONTENT_WIDTH = 1420;
 
+/** The version, then the commit the site was built from when the build knew it: "v1.0.0 (51925e8)". */
+const VERSION_LABEL = __GIT_COMMIT__ ? `v${version} (${__GIT_COMMIT__})` : `v${version}`;
+
 type TabName = 'board' | 'technicians' | 'settings';
 
 const TABS: readonly { name: TabName; label: string; icon: ReactElement }[] = [
@@ -97,7 +100,7 @@ export default function Page() {
                         <Typography variant='caption'>
                             Zone Assignment keeps the roster and the boards in this browser. Nothing is sent anywhere.
                         </Typography>
-                        <Typography variant='caption'>v{version}</Typography>
+                        <Typography variant='caption'>{VERSION_LABEL}</Typography>
                     </Stack>
                 </Container>
             </Box>
