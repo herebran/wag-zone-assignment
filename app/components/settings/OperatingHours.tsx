@@ -2,7 +2,7 @@
  * The pharmacy's hours, which the board's time lists run between, with the clock format and the step between times. A
  * 24-hour pharmacy gets every time of the day.
  */
-import { Checkbox, FormControlLabel, FormLabel, MenuItem, Stack, TextField, Typography } from '@mui/material';
+import { FormControlLabel, FormLabel, MenuItem, Stack, Switch, TextField, Typography } from '@mui/material';
 import { useSnackbar } from 'notistack';
 import ChoiceGroup from '@/components/elements/ChoiceGroup';
 import usePharmacy from '@/hooks/usePharmacy';
@@ -27,9 +27,13 @@ export default function OperatingHours() {
         <Stack spacing={2.5}>
             <Stack spacing={1.5}>
                 <FormControlLabel
-                    label={`24-hour pharmacy: every ${stepLabel}, all day`}
+                    label={
+                        <Typography variant='body2'>
+                            <strong>24-hour pharmacy</strong>: every {stepLabel}, all day
+                        </Typography>
+                    }
                     control={
-                        <Checkbox
+                        <Switch
                             checked={settings.isOpenAllDay}
                             onChange={(event) => setOpenAllDay(event.target.checked)}
                         />

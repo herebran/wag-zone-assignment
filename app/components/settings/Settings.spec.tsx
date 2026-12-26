@@ -79,7 +79,7 @@ describe('Settings', () => {
     it('offers a 24-hour pharmacy every time of the day, and greys its hours', async () => {
         const { pharmacy, user } = await openSettings();
 
-        await user.click(screen.getByRole('checkbox', { name: '24-hour pharmacy: every 15 minutes, all day' }));
+        await user.click(screen.getByRole('switch', { name: '24-hour pharmacy: every 15 minutes, all day' }));
 
         expect(pharmacy.getState().settings.isOpenAllDay).toBe(true);
         expect(await screen.findByText('24-hour mode on')).toBeInTheDocument();
