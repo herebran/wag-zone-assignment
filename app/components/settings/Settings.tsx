@@ -20,7 +20,7 @@ export default function Settings() {
     return (
         <Grid container spacing={2.25}>
             <Grid size={{ xs: 12, lg: 6 }}>
-                <Stack spacing={2.25}>
+                <Stack spacing={2.25} sx={{ height: '100%' }}>
                     <SectionCard
                         title='Board display'
                         description='How technician names appear in the zone cells. Text export always uses full names, and the original board (PDF) always uses abbreviations.'
@@ -45,6 +45,7 @@ export default function Settings() {
                     </SectionCard>
                     <SectionCard
                         title='Board sections'
+                        shouldFill
                         description="Turn off sections your pharmacy doesn't use. Applies to the board, printing, and export."
                     >
                         <BoardSections />
@@ -52,7 +53,7 @@ export default function Settings() {
                 </Stack>
             </Grid>
             <Grid size={{ xs: 12, lg: 6 }}>
-                <Stack spacing={2.25}>
+                <Stack spacing={2.25} sx={{ height: '100%' }}>
                     <SectionCard
                         title='Operating hours'
                         description="Controls which times appear in the board's time lists."
@@ -61,6 +62,7 @@ export default function Settings() {
                     </SectionCard>
                     <SectionCard
                         title='Original board (PDF)'
+                        shouldFill
                         description="How the board is written on Walgreens's own printed board when you export it."
                     >
                         <FormControlLabel
