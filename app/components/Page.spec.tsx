@@ -177,7 +177,7 @@ describe('Page', () => {
         const { user } = renderApp();
 
         await user.click(screen.getByRole('tab', { name: 'Settings' }));
-        await user.click(screen.getByRole('checkbox', { name: /24-hour pharmacy/ }));
+        await user.click(screen.getByRole('switch', { name: /24-hour pharmacy/ }));
         const notification = await screen.findByRole('alert');
         expect(notification).toHaveTextContent('24-hour mode on');
 

@@ -2,9 +2,10 @@
  * The pharmacy's hours, which the board's time lists run between, with the clock format and the step between times. A
  * 24-hour pharmacy gets every time of the day.
  */
-import { Checkbox, FormControlLabel, FormLabel, MenuItem, Stack, TextField, Typography } from '@mui/material';
+import { MenuItem, Stack, TextField, Typography } from '@mui/material';
 import { useSnackbar } from 'notistack';
 import ChoiceGroup from '@/components/elements/ChoiceGroup';
+import SettingSwitch from '@/components/elements/SettingSwitch';
 import usePharmacy from '@/hooks/usePharmacy';
 import usePharmacyState from '@/hooks/usePharmacyState';
 import type { Settings } from '@/lib/records';
@@ -25,15 +26,12 @@ export default function OperatingHours() {
 
     return (
         <Stack spacing={2.5}>
-            <Stack spacing={1.5}>
-                <FormControlLabel
-                    label={`24-hour pharmacy: every ${stepLabel}, all day`}
-                    control={
-                        <Checkbox
-                            checked={settings.isOpenAllDay}
-                            onChange={(event) => setOpenAllDay(event.target.checked)}
-                        />
-                    }
+            <Stack spacing={1.75}>
+                <SettingSwitch
+                    name='24-hour pharmacy'
+                    description={`The time lists run all day, every ${stepLabel}.`}
+                    isOn={settings.isOpenAllDay}
+                    onChange={setOpenAllDay}
                 />
                 <Stack direction='row' spacing={2} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
                     <TextField
@@ -73,7 +71,9 @@ export default function OperatingHours() {
                 </Stack>
             </Stack>
             <Stack spacing={1}>
-                <FormLabel>Time format</FormLabel>
+                <Typography variant='body2' sx={{ fontWeight: 700 }}>
+                    Time format
+                </Typography>
                 <ChoiceGroup
                     label='Time format'
                     choices={CLOCK_FORMATS}
@@ -82,7 +82,9 @@ export default function OperatingHours() {
                 />
             </Stack>
             <Stack spacing={1}>
-                <FormLabel>Time increment</FormLabel>
+                <Typography variant='body2' sx={{ fontWeight: 700 }}>
+                    Time increment
+                </Typography>
                 <ChoiceGroup
                     label='Time increment'
                     choices={TIME_STEPS}
