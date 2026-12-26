@@ -21,7 +21,7 @@ export default function Settings() {
         <Stack spacing={2.25}>
             <SectionCard
                 title='Board display'
-                description='How technician names appear in the zone cells. Text export always uses full names, and the original board (PDF) always uses abbreviations.'
+                description='How names appear in the zone cells. Text export always uses full names, and the original board (PDF) always uses abbreviations.'
             >
                 <ChoiceGroup
                     label='Names on the board'
@@ -32,7 +32,7 @@ export default function Settings() {
             </SectionCard>
             <SectionCard
                 title='Roster & assignment order'
-                description='Sets the order of the Technicians list and of the list you pick from when assigning.'
+                description='Sets the order of the Team Members list and of the list you pick from when assigning.'
             >
                 <ChoiceGroup
                     label='Roster order'

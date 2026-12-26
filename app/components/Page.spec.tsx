@@ -42,7 +42,7 @@ describe('Page', () => {
         expect(screen.getByRole('heading', { name: 'Priority Zone Assignment', level: 1 })).toBeInTheDocument();
         expect(screen.getByRole('status')).toHaveTextContent('Saved in this browser');
 
-        await user.click(screen.getByRole('tab', { name: 'Technicians' }));
+        await user.click(screen.getByRole('tab', { name: 'Team Members' }));
         expect(screen.getByRole('heading', { name: 'Pharmacy roster' })).toBeInTheDocument();
 
         await user.click(screen.getByRole('tab', { name: 'Settings' }));
@@ -57,7 +57,7 @@ describe('Page', () => {
         await user.click(screen.getByRole('button', { name: 'Print' }));
         expect(print).toHaveBeenCalledTimes(1);
 
-        await user.click(screen.getByRole('tab', { name: 'Technicians' }));
+        await user.click(screen.getByRole('tab', { name: 'Team Members' }));
         expect(screen.getByRole('button', { name: 'Print' })).toBeDisabled();
         expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled();
         expect(screen.getByRole('button', { name: 'Backup' })).toBeEnabled();
@@ -216,7 +216,7 @@ describe('Page', () => {
         act(() => {
             window.dispatchEvent(new StorageEvent('storage', { key: ROSTER_KEY }));
         });
-        await user.click(screen.getByRole('button', { name: 'Assign a technician to Out Window, time slot 1' }));
+        await user.click(screen.getByRole('button', { name: 'Assign a team member to Out Window, time slot 1' }));
 
         expect(await screen.findByRole('menuitem', { name: 'Jane Doe (JD)' })).toBeInTheDocument();
     });

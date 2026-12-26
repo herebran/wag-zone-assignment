@@ -66,7 +66,7 @@ interface BoardActionProps {
 
 /**
  * A button that acts on the board. On the other tabs it is greyed out and a tooltip says where it works. Otherwise
- * someone on the Technicians tab might expect Print to print the roster.
+ * someone on the Team Members tab might expect Print to print the roster.
  */
 function BoardAction({ label, icon, isEnabled, onClick }: BoardActionProps) {
     return (

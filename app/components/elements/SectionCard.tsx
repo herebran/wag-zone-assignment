@@ -1,5 +1,5 @@
 /**
- * A titled panel on the Technicians and Settings tabs: a title, a line saying what the panel is for, and its controls.
+ * A titled panel on the Team Members and Settings tabs: a title, a line saying what the panel is for, and its controls.
  */
 import { Card, CardContent, CardHeader, Divider } from '@mui/material';
 import type { ReactNode } from 'react';
@@ -10,7 +10,7 @@ export interface SectionCardProps {
     /** Shown under the title. Says what the panel's controls do. */
     description?: ReactNode;
 
-    /** A button for the whole panel, on the right of its title. */
+    /** On the right of the title: a button for the whole panel, or a count. */
     action?: ReactNode;
     children: ReactNode;
 }
