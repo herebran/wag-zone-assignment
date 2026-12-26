@@ -12,12 +12,15 @@ export interface SectionCardProps {
 
     /** A button for the whole panel, on the right of its title. */
     action?: ReactNode;
+
+    /** Grows to the bottom of its column, so cards side by side end level. */
+    shouldFill?: boolean;
     children: ReactNode;
 }
 
-export default function SectionCard({ title, description, action, children }: SectionCardProps) {
+export default function SectionCard({ title, description, action, shouldFill = false, children }: SectionCardProps) {
     return (
-        <Card variant='outlined' component='section'>
+        <Card variant='outlined' component='section' sx={{ flexGrow: shouldFill ? 1 : 0 }}>
             <CardHeader
                 title={title}
                 subheader={description}

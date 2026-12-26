@@ -83,12 +83,12 @@ export const ROSTER_ORDERS: readonly SettingChoice<RosterOrder>[] = [
     {
         value: 'firstName',
         label: 'First name',
-        hint: 'Ordered by first name (A to Z). The list to assign from reads "First Last".',
+        hint: 'Sorted by first name, A to Z. The assignment menu shows "First Last".',
     },
     {
         value: 'lastName',
         label: 'Last name',
-        hint: 'Ordered by last name (A to Z). The list to assign from reads "Last, First".',
+        hint: 'Sorted by last name, A to Z. The assignment menu shows "Last, First".',
     },
 ];
 
@@ -96,12 +96,12 @@ export const CLOCK_FORMATS: readonly SettingChoice<ClockFormat>[] = [
     {
         value: '12-hour',
         label: '12-hour (AM/PM)',
-        hint: 'Times read as 1:30 PM. Applies to the board, printing and export.',
+        hint: 'Times read as 1:30 PM. Applies to the board, printing, and export.',
     },
     {
         value: '24-hour',
         label: '24-hour (military)',
-        hint: 'Times read as 13:30. Applies to the board, printing and export.',
+        hint: 'Times read as 13:30. Applies to the board, printing, and export.',
     },
 ];
 

@@ -12,7 +12,6 @@ import {
     MenuItem,
     Paper,
     Stack,
-    Switch,
     Table,
     TableBody,
     TableCell,
@@ -23,6 +22,7 @@ import {
     Typography,
 } from '@mui/material';
 import { useId, type ReactNode } from 'react';
+import SettingSwitch from '@/components/elements/SettingSwitch';
 import usePharmacy from '@/hooks/usePharmacy';
 import usePharmacyState from '@/hooks/usePharmacyState';
 import { STANDARD_NOTES } from '@/lib/board';
@@ -379,7 +379,7 @@ interface StretchFieldsProps {
     /** What the switch turns on: 'Delivery'. */
     name: string;
 
-    /** What that means for the boards, after the name and a colon. */
+    /** What that means for the boards, under the name. */
     description: string;
     isOn: boolean;
     startLabel: string;
@@ -434,24 +434,7 @@ function StretchFields({
 
     return (
         <Stack spacing={1.75}>
-            {/* The switch level with the name, not between it and the line under it. */}
-            <FormControlLabel
-                disableTypography
-                sx={{ alignItems: 'flex-start' }}
-                control={
-                    <Switch checked={isOn} onChange={(event) => onToggle(event.target.checked)} sx={{ mt: -0.5 }} />
-                }
-                label={
-                    <Stack component='span'>
-                        <Typography variant='body2' component='span' sx={{ fontWeight: 700 }}>
-                            {name}
-                        </Typography>
-                        <Typography variant='body2' component='span' color='textSecondary'>
-                            {description}
-                        </Typography>
-                    </Stack>
-                }
-            />
+            <SettingSwitch name={name} description={description} isOn={isOn} onChange={onToggle} />
             <Stack direction='row' spacing={2} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
                 <TextField
                     select
