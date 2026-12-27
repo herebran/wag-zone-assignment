@@ -2,8 +2,8 @@
  * The page: the top bar, the three tabs (Zone Board, Technicians, Settings) with the open one's content, and the
  * footer. The printable sheet is also here, hidden from the screen.
  */
-import { Box, Container, Stack, Tab, Tabs, Typography } from '@mui/material';
-import { IconLayoutGrid, IconSettings, IconUsers } from '@tabler/icons-react';
+import { Box, Container, IconButton, Stack, Tab, Tabs, Typography } from '@mui/material';
+import { IconBrandGithub, IconLayoutGrid, IconSettings, IconUsers } from '@tabler/icons-react';
 import { useSnackbar } from 'notistack';
 import { useEffect, useState, type ReactElement } from 'react';
 import ExportDialog from '@/components/board/ExportDialog';
@@ -19,6 +19,12 @@ import { version } from '../../package.json';
 
 /** The most width the content takes, in pixels. It is wide enough for the grid's eight stations. */
 const CONTENT_WIDTH = 1420;
+
+/** The version, then the commit the site was built from when the build knew it: "v1.0.0 (51925e8)". */
+const VERSION_LABEL = __GIT_COMMIT__ ? `v${version} (${__GIT_COMMIT__})` : `v${version}`;
+
+/** Where the site's code is, linked from the footer. */
+const REPOSITORY_URL = 'https://github.com/herebran/wag-zone-assignment';
 
 type TabName = 'board' | 'technicians' | 'settings';
 
@@ -92,12 +98,24 @@ export default function Page() {
                     <Stack
                         direction='row'
                         spacing={2}
-                        sx={{ justifyContent: 'space-between', color: 'text.secondary' }}
+                        sx={{ justifyContent: 'space-between', alignItems: 'center', color: 'text.secondary' }}
                     >
                         <Typography variant='caption'>
-                            Zone Assignment keeps the roster and the boards in this browser. Nothing is sent anywhere.
+                            All data is stored locally in this browser and never leaves your device.
                         </Typography>
-                        <Typography variant='caption'>v{version}</Typography>
+                        <Stack direction='row' spacing={0.5} sx={{ alignItems: 'center', flexShrink: 0 }}>
+                            <IconButton
+                                size='small'
+                                color='inherit'
+                                href={REPOSITORY_URL}
+                                target='_blank'
+                                rel='noopener noreferrer'
+                                aria-label='Source code on GitHub'
+                            >
+                                <IconBrandGithub />
+                            </IconButton>
+                            <Typography variant='caption'>{VERSION_LABEL}</Typography>
+                        </Stack>
                     </Stack>
                 </Container>
             </Box>
