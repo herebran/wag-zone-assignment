@@ -1,7 +1,7 @@
 /**
- * The controls above the sheet: the board's date, the list of saved boards, the zones in use, undo and redo, the button
- * that generates boards from a schedule, and the Board actions menu, which copies another day over the board, clears
- * it or deletes it.
+ * The controls above the sheet: the board's date, the list of saved boards, the zones in use, undo and redo, the
+ * buttons that copy another day over the board or generate boards from a schedule, and a menu that clears or deletes
+ * the board.
  */
 import {
     Button,
@@ -18,8 +18,8 @@ import {
 import {
     IconArrowBackUp,
     IconArrowForwardUp,
-    IconChevronDown,
     IconCopy,
+    IconDotsVertical,
     IconEraser,
     IconTrash,
     IconWand,
@@ -48,8 +48,8 @@ export default function BoardToolbar() {
     const canUndo = usePharmacyState((state) => state.canUndo);
     const canRedo = usePharmacyState((state) => state.canRedo);
     const [openDialog, setOpenDialog] = useState<'clear' | 'delete' | 'copy' | 'schedule' | null>(null);
-    const actionsButtonId = useId();
-    const actionsMenu = usePopupState({ variant: 'popover', popupId: useId() });
+    const moreButtonId = useId();
+    const moreMenu = usePopupState({ variant: 'popover', popupId: useId() });
 
     const closeDialog = () => setOpenDialog(null);
 
@@ -61,7 +61,6 @@ export default function BoardToolbar() {
     const copySourceDates = savedBoardDates.filter((date) => date !== boardDate).slice(0, LISTED_BOARD_COUNT);
 
     const openCopyDialog = () => {
-        actionsMenu.close();
         if (copySourceDates.length === 0) {
             enqueueSnackbar('There are no other saved boards to copy from yet.', { variant: 'error' });
             return;
@@ -71,12 +70,12 @@ export default function BoardToolbar() {
     };
 
     const openClearDialog = () => {
-        actionsMenu.close();
+        moreMenu.close();
         setOpenDialog('clear');
     };
 
     const openDeleteDialog = () => {
-        actionsMenu.close();
+        moreMenu.close();
         setOpenDialog('delete');
     };
 
@@ -144,32 +143,31 @@ export default function BoardToolbar() {
                     </Button>
                 </ButtonGroup>
                 <Stack direction='row' spacing={1.25} useFlexGap sx={{ ml: { lg: 'auto' }, flexWrap: 'wrap' }}>
-                    <Button variant='contained' startIcon={<IconWand />} onClick={() => setOpenDialog('schedule')}>
+                    <Button variant='outlined' startIcon={<IconCopy />} onClick={openCopyDialog}>
+                        Copy from…
+                    </Button>
+                    <Button variant='outlined' startIcon={<IconWand />} onClick={() => setOpenDialog('schedule')}>
                         Generate from schedule…
                     </Button>
                     <Button
-                        id={actionsButtonId}
+                        id={moreButtonId}
                         variant='outlined'
-                        endIcon={<IconChevronDown />}
-                        {...bindTrigger(actionsMenu)}
+                        aria-label='More board actions'
+                        title='More board actions'
+                        {...bindTrigger(moreMenu)}
+                        sx={{ minWidth: 40, px: 1 }}
                     >
-                        Board actions
+                        <IconDotsVertical size={20} />
                     </Button>
                 </Stack>
             </Stack>
 
             <Menu
-                {...bindMenu(actionsMenu)}
+                {...bindMenu(moreMenu)}
                 anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
                 transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-                slotProps={{ list: { 'aria-labelledby': actionsButtonId } }}
+                slotProps={{ list: { 'aria-labelledby': moreButtonId } }}
             >
-                <MenuItem onClick={openCopyDialog}>
-                    <ListItemIcon>
-                        <IconCopy size={20} />
-                    </ListItemIcon>
-                    <ListItemText primary='Copy from…' />
-                </MenuItem>
                 <MenuItem onClick={openClearDialog}>
                     <ListItemIcon>
                         <IconEraser size={20} />

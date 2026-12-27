@@ -200,7 +200,7 @@ describe('ZoneBoard', () => {
             prepare: (preparedPharmacy) => preparedPharmacy.changeBoard((board) => setIc3Amount(board, 'F1', '20')),
         });
 
-        await user.click(screen.getByRole('button', { name: 'Board actions' }));
+        await user.click(screen.getByRole('button', { name: 'More board actions' }));
         await user.click(screen.getByRole('menuitem', { name: 'Clear board' }));
         const dialog = await screen.findByRole('dialog', { name: 'Clear this board?' });
         await user.click(within(dialog).getByRole('button', { name: 'Clear board' }));
@@ -221,7 +221,7 @@ describe('ZoneBoard', () => {
                 preparedPharmacy.openBoard(TODAY);
             },
         });
-        await user.click(screen.getByRole('button', { name: 'Board actions' }));
+        await user.click(screen.getByRole('button', { name: 'More board actions' }));
         expect(screen.getByRole('menuitem', { name: 'Delete this board' })).toHaveAttribute('aria-disabled', 'true');
         await user.keyboard('{Escape}');
 
@@ -231,7 +231,7 @@ describe('ZoneBoard', () => {
         expect(within(screen.getByRole('main')).getByText('Date: Tue, Nov 10, 2026')).toBeInTheDocument();
         expect(screen.getByRole('textbox', { name: 'F1 > amount' })).toHaveValue('20');
 
-        await user.click(screen.getByRole('button', { name: 'Board actions' }));
+        await user.click(screen.getByRole('button', { name: 'More board actions' }));
         await user.click(screen.getByRole('menuitem', { name: 'Delete this board' }));
         const dialog = await screen.findByRole('dialog', { name: 'Delete this board?' });
         await user.click(within(dialog).getByRole('button', { name: 'Delete board' }));
@@ -291,8 +291,7 @@ describe('ZoneBoard', () => {
             },
         });
 
-        await user.click(screen.getByRole('button', { name: 'Board actions' }));
-        await user.click(screen.getByRole('menuitem', { name: 'Copy from…' }));
+        await user.click(screen.getByRole('button', { name: 'Copy from…' }));
         const dialog = await screen.findByRole('dialog', { name: 'Copy from another board' });
 
         // The newest board that is not in the future is offered first.
@@ -310,8 +309,7 @@ describe('ZoneBoard', () => {
     it('says so when there is no other board to copy from', async () => {
         const { user } = renderApp();
 
-        await user.click(screen.getByRole('button', { name: 'Board actions' }));
-        await user.click(screen.getByRole('menuitem', { name: 'Copy from…' }));
+        await user.click(screen.getByRole('button', { name: 'Copy from…' }));
 
         expect(await screen.findByRole('alert')).toHaveTextContent('There are no other saved boards to copy from yet.');
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
