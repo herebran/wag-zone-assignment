@@ -1,11 +1,32 @@
 /**
- * The controls above the sheet: the board's date, the list of saved boards, the zones in use, undo and redo, and the
- * buttons that clear the board, copy another day over it, generate boards from a schedule, or delete the board.
+ * The controls above the sheet: the board's date, the list of saved boards, the zones in use, undo and redo, the
+ * buttons that copy another day over the board or generate boards from a schedule, and a menu that clears or deletes
+ * the board.
  */
-import { Button, ButtonGroup, MenuItem, Stack, TextField } from '@mui/material';
-import { IconArrowBackUp, IconArrowForwardUp, IconCopy, IconEraser, IconTrash, IconWand } from '@tabler/icons-react';
+import {
+    Button,
+    ButtonGroup,
+    Divider,
+    ListItemIcon,
+    ListItemText,
+    Menu,
+    MenuItem,
+    Paper,
+    Stack,
+    TextField,
+} from '@mui/material';
+import {
+    IconArrowBackUp,
+    IconArrowForwardUp,
+    IconCopy,
+    IconDotsVertical,
+    IconEraser,
+    IconTrash,
+    IconWand,
+} from '@tabler/icons-react';
+import { bindMenu, bindTrigger, usePopupState } from 'material-ui-popup-state/hooks';
 import { useSnackbar } from 'notistack';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import BoardDatePicker from '@/components/board/BoardDatePicker';
 import CopyBoardDialog from '@/components/board/CopyBoardDialog';
 import ScheduleDialog from '@/components/board/ScheduleDialog';
@@ -27,6 +48,8 @@ export default function BoardToolbar() {
     const canUndo = usePharmacyState((state) => state.canUndo);
     const canRedo = usePharmacyState((state) => state.canRedo);
     const [openDialog, setOpenDialog] = useState<'clear' | 'delete' | 'copy' | 'schedule' | null>(null);
+    const moreButtonId = useId();
+    const moreMenu = usePopupState({ variant: 'popover', popupId: useId() });
 
     const closeDialog = () => setOpenDialog(null);
 
@@ -46,6 +69,16 @@ export default function BoardToolbar() {
         setOpenDialog('copy');
     };
 
+    const openClearDialog = () => {
+        moreMenu.close();
+        setOpenDialog('clear');
+    };
+
+    const openDeleteDialog = () => {
+        moreMenu.close();
+        setOpenDialog('delete');
+    };
+
     const clearBoard = () => {
         pharmacy.clearBoard();
         enqueueSnackbar('Board cleared');
@@ -57,72 +90,98 @@ export default function BoardToolbar() {
     };
 
     return (
-        <Stack
-            direction='row'
-            spacing={1.25}
-            useFlexGap
-            // Make the buttons as tall as the fields next to them.
-            sx={{ flexWrap: 'wrap', alignItems: 'center', '& .MuiButton-root': { height: 40 } }}
-        >
-            <BoardDatePicker />
-            <TextField
-                select
-                size='small'
-                label='Saved boards'
-                value={isBoardSaved ? boardDate : ''}
-                disabled={listedDates.length === 0}
-                onChange={(event) => pharmacy.openBoard(event.target.value)}
-                slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
-                sx={{ width: 210 }}
+        <Paper variant='outlined' sx={{ p: 1.5 }}>
+            <Stack
+                direction='row'
+                spacing={1.25}
+                useFlexGap
+                // Make the buttons as tall as the fields next to them.
+                sx={{ flexWrap: 'wrap', alignItems: 'center', '& .MuiButton-root': { height: 40 } }}
             >
-                <MenuItem value='' disabled>
-                    {listedDates.length === 0 ? 'None yet' : 'Pick a saved board'}
-                </MenuItem>
-                {listedDates.map((date) => (
-                    <MenuItem key={date} value={date}>
-                        {formatBoardDate(date)}
+                <BoardDatePicker />
+                <TextField
+                    select
+                    size='small'
+                    label='Saved boards'
+                    value={isBoardSaved ? boardDate : ''}
+                    disabled={listedDates.length === 0}
+                    onChange={(event) => pharmacy.openBoard(event.target.value)}
+                    slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
+                    sx={{ width: 210 }}
+                >
+                    <MenuItem value='' disabled>
+                        {listedDates.length === 0 ? 'None yet' : 'Pick a saved board'}
                     </MenuItem>
-                ))}
-            </TextField>
-            <ZonesMenu />
-            <ButtonGroup variant='outlined' aria-label='Undo and redo'>
-                <Button
-                    startIcon={<IconArrowBackUp />}
-                    disabled={!canUndo}
-                    title='Undo (Ctrl+Z)'
-                    aria-keyshortcuts='Control+Z'
-                    onClick={pharmacy.undo}
-                >
-                    Undo
-                </Button>
-                <Button
-                    startIcon={<IconArrowForwardUp />}
-                    disabled={!canRedo}
-                    title='Redo (Ctrl+Y)'
-                    aria-keyshortcuts='Control+Y'
-                    onClick={pharmacy.redo}
-                >
-                    Redo
-                </Button>
-            </ButtonGroup>
-            <Button variant='outlined' startIcon={<IconEraser />} onClick={() => setOpenDialog('clear')}>
-                Clear board
-            </Button>
-            <Button variant='outlined' startIcon={<IconCopy />} onClick={openCopyDialog}>
-                Copy from…
-            </Button>
-            <Button variant='outlined' startIcon={<IconWand />} onClick={() => setOpenDialog('schedule')}>
-                Generate from schedule…
-            </Button>
-            <Button
-                variant='outlined'
-                color='error'
-                startIcon={<IconTrash />}
-                disabled={!isBoardSaved}
-                onClick={() => setOpenDialog('delete')}
+                    {listedDates.map((date) => (
+                        <MenuItem key={date} value={date}>
+                            {formatBoardDate(date)}
+                        </MenuItem>
+                    ))}
+                </TextField>
+                <ZonesMenu />
+                <Divider orientation='vertical' flexItem sx={{ display: { xs: 'none', lg: 'block' } }} />
+                <ButtonGroup variant='outlined' aria-label='Undo and redo'>
+                    <Button
+                        disabled={!canUndo}
+                        aria-label='Undo'
+                        title='Undo (Ctrl+Z)'
+                        aria-keyshortcuts='Control+Z'
+                        onClick={pharmacy.undo}
+                        sx={{ minWidth: 40, px: 1 }}
+                    >
+                        <IconArrowBackUp size={20} />
+                    </Button>
+                    <Button
+                        disabled={!canRedo}
+                        aria-label='Redo'
+                        title='Redo (Ctrl+Y)'
+                        aria-keyshortcuts='Control+Y'
+                        onClick={pharmacy.redo}
+                        sx={{ minWidth: 40, px: 1 }}
+                    >
+                        <IconArrowForwardUp size={20} />
+                    </Button>
+                </ButtonGroup>
+                <Stack direction='row' spacing={1.25} useFlexGap sx={{ ml: { lg: 'auto' }, flexWrap: 'wrap' }}>
+                    <Button variant='outlined' startIcon={<IconCopy />} onClick={openCopyDialog}>
+                        Copy from…
+                    </Button>
+                    <Button variant='outlined' startIcon={<IconWand />} onClick={() => setOpenDialog('schedule')}>
+                        Generate from schedule…
+                    </Button>
+                    <Button
+                        id={moreButtonId}
+                        variant='outlined'
+                        aria-label='More board actions'
+                        title='More board actions'
+                        {...bindTrigger(moreMenu)}
+                        sx={{ minWidth: 40, px: 1 }}
+                    >
+                        <IconDotsVertical size={20} />
+                    </Button>
+                </Stack>
+            </Stack>
+
+            <Menu
+                {...bindMenu(moreMenu)}
+                anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+                transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+                slotProps={{ list: { 'aria-labelledby': moreButtonId } }}
             >
-                Delete this board
-            </Button>
+                <MenuItem onClick={openClearDialog}>
+                    <ListItemIcon>
+                        <IconEraser size={20} />
+                    </ListItemIcon>
+                    <ListItemText primary='Clear board' />
+                </MenuItem>
+                <Divider />
+                <MenuItem disabled={!isBoardSaved} onClick={openDeleteDialog} sx={{ color: 'error.main' }}>
+                    <ListItemIcon sx={{ color: 'inherit' }}>
+                        <IconTrash size={20} />
+                    </ListItemIcon>
+                    <ListItemText primary='Delete this board' />
+                </MenuItem>
+            </Menu>
 
             <ConfirmDialog
                 isOpen={openDialog === 'clear'}
@@ -145,6 +204,6 @@ export default function BoardToolbar() {
             </ConfirmDialog>
             {openDialog === 'copy' && <CopyBoardDialog sourceDates={copySourceDates} onClose={closeDialog} />}
             {openDialog === 'schedule' && <ScheduleDialog onClose={closeDialog} />}
-        </Stack>
+        </Paper>
     );
 }

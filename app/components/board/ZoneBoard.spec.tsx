@@ -200,7 +200,8 @@ describe('ZoneBoard', () => {
             prepare: (preparedPharmacy) => preparedPharmacy.changeBoard((board) => setIc3Amount(board, 'F1', '20')),
         });
 
-        await user.click(screen.getByRole('button', { name: 'Clear board' }));
+        await user.click(screen.getByRole('button', { name: 'More board actions' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Clear board' }));
         const dialog = await screen.findByRole('dialog', { name: 'Clear this board?' });
         await user.click(within(dialog).getByRole('button', { name: 'Clear board' }));
         await waitForElementToBeRemoved(dialog);
@@ -220,7 +221,9 @@ describe('ZoneBoard', () => {
                 preparedPharmacy.openBoard(TODAY);
             },
         });
-        expect(screen.getByRole('button', { name: 'Delete this board' })).toBeDisabled();
+        await user.click(screen.getByRole('button', { name: 'More board actions' }));
+        expect(screen.getByRole('menuitem', { name: 'Delete this board' })).toHaveAttribute('aria-disabled', 'true');
+        await user.keyboard('{Escape}');
 
         await user.click(screen.getByRole('combobox', { name: 'Saved boards' }));
         await user.click(await screen.findByRole('option', { name: 'Tue, Nov 10, 2026' }));
@@ -228,7 +231,8 @@ describe('ZoneBoard', () => {
         expect(within(screen.getByRole('main')).getByText('Date: Tue, Nov 10, 2026')).toBeInTheDocument();
         expect(screen.getByRole('textbox', { name: 'F1 > amount' })).toHaveValue('20');
 
-        await user.click(screen.getByRole('button', { name: 'Delete this board' }));
+        await user.click(screen.getByRole('button', { name: 'More board actions' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Delete this board' }));
         const dialog = await screen.findByRole('dialog', { name: 'Delete this board?' });
         await user.click(within(dialog).getByRole('button', { name: 'Delete board' }));
         await waitForElementToBeRemoved(dialog);

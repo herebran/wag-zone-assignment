@@ -3,7 +3,7 @@
  * left out of the board, the print and the export. Its assignments are kept for when it comes back.
  */
 import { Box, Button, Checkbox, ListItemIcon, ListItemText, Menu, MenuItem } from '@mui/material';
-import { IconChevronDown } from '@tabler/icons-react';
+import { IconChevronDown, IconColumns3 } from '@tabler/icons-react';
 import { bindMenu, bindTrigger, usePopupState } from 'material-ui-popup-state/hooks';
 import { useSnackbar } from 'notistack';
 import { useId } from 'react';
@@ -32,7 +32,13 @@ export default function ZonesMenu() {
 
     return (
         <>
-            <Button id={buttonId} variant='outlined' endIcon={<IconChevronDown />} {...bindTrigger(menu)}>
+            <Button
+                id={buttonId}
+                variant='outlined'
+                startIcon={<IconColumns3 />}
+                endIcon={<IconChevronDown />}
+                {...bindTrigger(menu)}
+            >
                 Zones {shownCount}/{OPTIONAL_ZONES.length}
             </Button>
             <Menu {...bindMenu(menu)} slotProps={{ list: { 'aria-labelledby': buttonId, dense: true } }}>
