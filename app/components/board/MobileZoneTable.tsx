@@ -7,6 +7,7 @@ import {
     Table,
     TableBody,
     TableCell,
+    tableCellClasses,
     TableContainer,
     TableHead,
     TableRow,
@@ -97,6 +98,11 @@ export default function MobileZoneTable({ timeSlots, settings, filterName, onFil
                         ZONE_TABLE_STYLES,
                         MOBILE_TABLE_STYLES,
                         {
+                            // Firefox gives the height to spare to the rows with no height set. So the heading has one,
+                            // which its text outgrows, and a time slot's row gets its least height from its buttons.
+                            [`& .${tableCellClasses.head}`]: { height: '1px' },
+                            [`& .${tableCellClasses.body}`]: { height: 'auto' },
+                            '& tbody button': { minHeight: 36 },
                             minWidth: TIME_WIDTH + filter.zones.length * (stationWidth + 2),
                             '& th:first-of-type, & td:first-of-type': FROZEN_COLUMN,
                         },

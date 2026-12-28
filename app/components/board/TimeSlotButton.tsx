@@ -48,7 +48,8 @@ export default function TimeSlotButton({ slot, slotIndex, settings }: TimeSlotBu
                     // Reach over the whole table cell.
                     position: 'static',
                     '&::after': { content: '""', position: 'absolute', inset: 0 },
-                    display: 'block',
+                    display: 'flex',
+                    flexDirection: 'column',
                     width: '100%',
                     fontFamily: FIXED_WIDTH_FONT,
                     fontSize: '0.7rem',
