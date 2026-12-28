@@ -2,7 +2,7 @@
  * The Zone Board tab on a phone. The sheet's sections are tabs instead of one long page: the zones, the metrics (the
  * Phlomometer and the calls for IC3) and the notes. One that is turned off in the settings has no tab.
  */
-import { Box, Paper, Stack, Tab, Tabs } from '@mui/material';
+import { Paper, Stack, Tab, Tabs } from '@mui/material';
 import { useState } from 'react';
 import BoardToolbar from '@/components/board/BoardToolbar';
 import Ic3Calls from '@/components/board/Ic3Calls';
@@ -36,7 +36,7 @@ export default function MobileBoard({ mobileLayout }: MobileBoardProps) {
     const section = isChosenShown ? chosenSection : 'zones';
 
     return (
-        <Stack spacing={1}>
+        <Stack spacing={1} sx={{ flexGrow: 1 }}>
             <Stack direction={isLandscape ? 'row' : 'column'} spacing={1}>
                 <BoardToolbar />
                 {(hasMetrics || settings.hasNotes) && (
@@ -58,7 +58,7 @@ export default function MobileBoard({ mobileLayout }: MobileBoardProps) {
                 )}
             </Stack>
             {section === 'zones' && (
-                <Box>
+                <Stack sx={{ flexGrow: 1 }}>
                     {isLandscape ? (
                         <MobileZoneTimeline timeSlots={board.timeSlots} settings={settings} />
                     ) : (
@@ -70,7 +70,7 @@ export default function MobileBoard({ mobileLayout }: MobileBoardProps) {
                         />
                     )}
                     <TimeSlotCountButtons />
-                </Box>
+                </Stack>
             )}
             {section === 'metrics' && (
                 <Paper variant='outlined' sx={{ p: 1.5 }}>

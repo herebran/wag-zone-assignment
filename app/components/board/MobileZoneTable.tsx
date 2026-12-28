@@ -21,6 +21,7 @@ import {
     ZONE_TABLE_STYLES,
 } from '@/components/board/sheetStyles';
 import TimeSlotButton from '@/components/board/TimeSlotButton';
+import { DEFAULT_TIME_SLOT_COUNT } from '@/lib/board';
 import type { Settings, TimeSlot, ZoneKey } from '@/lib/records';
 import { findZone, findZoneColor, listVisibleZoneGroups, TIME_SLOT_COLOR } from '@/lib/zones';
 
@@ -81,7 +82,14 @@ export default function MobileZoneTable({ timeSlots, settings, filterName, onFil
                     </ToggleButton>
                 ))}
             </ToggleButtonGroup>
-            <TableContainer>
+            <TableContainer
+                sx={{
+                    // The rows share the height left on the screen: all of it with a full sheet's time slots, less with
+                    // fewer, so that a few rows are not huge. As a grid, this stretches the table to fill it.
+                    display: 'grid',
+                    flexGrow: Math.min(timeSlots.length / DEFAULT_TIME_SLOT_COUNT, 1),
+                }}
+            >
                 <Table
                     size='small'
                     aria-label='Zone assignments by time slot'

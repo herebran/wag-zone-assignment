@@ -69,6 +69,24 @@ for (const { name, viewport } of MOBILE_PORTRAIT_SCREENS) {
     });
 }
 
+test.describe('an iPhone 17, with height to spare', () => {
+    test.use({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true });
+
+    test('fills the height down to the bar with the grid, and leaves all of it off the paper', async ({ page }) => {
+        await openSite(page);
+
+        const button = await page.getByRole('button', { name: 'Add time slot' }).boundingBox();
+        const bar = await page.getByRole('navigation', { name: 'Zone Assignment' }).boundingBox();
+        expect((bar?.y ?? 0) - (button?.y ?? 0) - (button?.height ?? 0)).toBeCloseTo(16, 0);
+        expect(
+            await page.evaluate<number>('document.documentElement.scrollHeight - document.documentElement.clientHeight')
+        ).toBe(0);
+
+        await page.emulateMedia({ media: 'print' });
+        await expect(page.getByRole('table', { name: 'Zone assignments by time slot' })).toBeHidden();
+    });
+});
+
 for (const { name, viewport } of MOBILE_LANDSCAPE_SCREENS) {
     test.describe(name, () => {
         test.use({ viewport, isMobile: true, hasTouch: true });
