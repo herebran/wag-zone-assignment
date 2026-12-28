@@ -112,7 +112,7 @@ export default function Page() {
                         component='footer'
                         maxWidth={false}
                         disableGutters={mobileLayout !== null}
-                        sx={{ maxWidth: CONTENT_WIDTH, mt: 4, ...gutters }}
+                        sx={{ maxWidth: CONTENT_WIDTH, mt: mobileLayout ? 2 : 4, ...gutters }}
                     >
                         <Stack
                             direction='row'
