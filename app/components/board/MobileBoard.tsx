@@ -36,7 +36,8 @@ export default function MobileBoard({ mobileLayout }: MobileBoardProps) {
     const section = isChosenShown ? chosenSection : 'zones';
 
     return (
-        <Stack spacing={1} sx={{ flexGrow: 1 }}>
+        // The date's label sits on the top edge of its field, so it needs more room under the top bar.
+        <Stack spacing={1} sx={{ flexGrow: 1, pt: 0.75 }}>
             <Stack direction={isLandscape ? 'row' : 'column'} spacing={1}>
                 <BoardToolbar />
                 {(hasMetrics || settings.hasNotes) && (
