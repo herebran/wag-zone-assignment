@@ -196,6 +196,19 @@ describe('MobileBoard', () => {
         expect(screen.queryByRole('button', { name: 'Print' })).not.toBeInTheDocument();
     });
 
+    it.each(['portrait', 'landscape'] as const)('has the footer in the Settings alone (%s)', async (mobileLayout) => {
+        showOnMobile(mobileLayout);
+        const { user } = renderApp();
+        const role = mobileLayout === 'portrait' ? 'button' : 'tab';
+        expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole(role, { name: 'Team Members' }));
+        expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole(role, { name: 'Settings' }));
+        expect(screen.getByRole('contentinfo')).toHaveTextContent('All data is stored locally in this browser');
+    });
+
     it('says when nothing is saved, and only then', () => {
         showOnMobile('portrait');
         renderApp({ storage: null });

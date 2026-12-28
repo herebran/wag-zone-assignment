@@ -63,6 +63,9 @@ export default function Page() {
     // An upright phone's tabs are buttons in a bar, not a list of tabs, so the content is not a tab's panel there.
     const panelProps = mobileLayout === 'portrait' ? {} : { role: 'tabpanel', 'aria-labelledby': `${tab}-tab` };
 
+    // A phone has little room, so the footer is only in the Settings there.
+    const isFooterShown = mobileLayout === null || tab === 'settings';
+
     return (
         <>
             <Box
@@ -96,35 +99,37 @@ export default function Page() {
                         {tab === 'settings' && <Settings />}
                     </Box>
                 </Container>
-                <Container
-                    component='footer'
-                    maxWidth={false}
-                    disableGutters={mobileLayout !== null}
-                    sx={{ maxWidth: CONTENT_WIDTH, mt: 4, ...gutters }}
-                >
-                    <Stack
-                        direction='row'
-                        spacing={2}
-                        sx={{ justifyContent: 'space-between', alignItems: 'center', color: 'text.secondary' }}
+                {isFooterShown && (
+                    <Container
+                        component='footer'
+                        maxWidth={false}
+                        disableGutters={mobileLayout !== null}
+                        sx={{ maxWidth: CONTENT_WIDTH, mt: 4, ...gutters }}
                     >
-                        <Typography variant='caption'>
-                            All data is stored locally in this browser and never leaves your device.
-                        </Typography>
-                        <Stack direction='row' spacing={0.5} sx={{ alignItems: 'center', flexShrink: 0 }}>
-                            <IconButton
-                                size='small'
-                                color='inherit'
-                                href={REPOSITORY_URL}
-                                target='_blank'
-                                rel='noopener noreferrer'
-                                aria-label='Source code on GitHub'
-                            >
-                                <IconBrandGithub />
-                            </IconButton>
-                            <Typography variant='caption'>{VERSION_LABEL}</Typography>
+                        <Stack
+                            direction='row'
+                            spacing={2}
+                            sx={{ justifyContent: 'space-between', alignItems: 'center', color: 'text.secondary' }}
+                        >
+                            <Typography variant='caption'>
+                                All data is stored locally in this browser and never leaves your device.
+                            </Typography>
+                            <Stack direction='row' spacing={0.5} sx={{ alignItems: 'center', flexShrink: 0 }}>
+                                <IconButton
+                                    size='small'
+                                    color='inherit'
+                                    href={REPOSITORY_URL}
+                                    target='_blank'
+                                    rel='noopener noreferrer'
+                                    aria-label='Source code on GitHub'
+                                >
+                                    <IconBrandGithub />
+                                </IconButton>
+                                <Typography variant='caption'>{VERSION_LABEL}</Typography>
+                            </Stack>
                         </Stack>
-                    </Stack>
-                </Container>
+                    </Container>
+                )}
                 {mobileLayout === 'portrait' && navigation}
             </Box>
             <PrintSheet />
