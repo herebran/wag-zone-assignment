@@ -44,6 +44,10 @@ for (const { name, viewport } of MOBILE_PORTRAIT_SCREENS) {
             expect(await measureSidewaysScroll(page)).toBe(0);
             await tabs.getByRole('button', { name: 'Settings' }).tap();
             expect(await measureSidewaysScroll(page)).toBe(0);
+
+            // The longest choice keeps to one line.
+            const choice = await page.getByRole('button', { name: 'First name only' }).boundingBox();
+            expect(choice?.height).toBeLessThan(45);
             await tabs.getByRole('button', { name: 'Zone Board' }).tap();
             expect(await measureSidewaysScroll(page)).toBe(0);
 
