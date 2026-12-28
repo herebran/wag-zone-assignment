@@ -1,13 +1,14 @@
 /**
  * The board's date: type it, or pick it from a calendar that puts a dot on the days with a saved board. A complete date
- * opens that day's board.
+ * opens that day's board. On a touch screen the date cannot be typed, and tapping it opens the calendar.
  */
-import { Badge } from '@mui/material';
+import { Badge, useMediaQuery } from '@mui/material';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import { PickerDay, type PickerDayProps } from '@mui/x-date-pickers/PickerDay';
 import { IconCalendar } from '@tabler/icons-react';
 import { isValid, isWithinInterval } from 'date-fns';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import useMobileLayout from '@/hooks/useMobileLayout';
 import usePharmacy from '@/hooks/usePharmacy';
 import usePharmacyState from '@/hooks/usePharmacyState';
 import { parseIsoDate, toIsoDate } from '@/lib/dates';
@@ -19,8 +20,15 @@ import { parseIsoDate, toIsoDate } from '@/lib/dates';
 const EARLIEST_DATE = new Date(2000, 0, 1);
 const LATEST_DATE = new Date(2099, 11, 31);
 
+/** The date on a phone: "Sun, Dec 27, 2026". The sheet's heading, which has the day of the week, is not shown there. */
+const MOBILE_FORMAT = 'EEE, MMM d, yyyy';
+
 export default function BoardDatePicker() {
     const pharmacy = usePharmacy();
+    const mobileLayout = useMobileLayout();
+    const isMobileDevice = mobileLayout !== null;
+    const isTouch = useMediaQuery('(pointer: coarse)');
+    const [isOpen, setIsOpen] = useState(false);
     const boardDate = usePharmacyState((state) => state.boardDate);
 
     // Keep the same Date object for as long as the day stays the same. The field treats a new object as a new date from
@@ -42,8 +50,24 @@ export default function BoardDatePicker() {
             onChange={openBoard}
             minDate={EARLIEST_DATE}
             maxDate={LATEST_DATE}
+            format={isMobileDevice && isTouch ? MOBILE_FORMAT : undefined}
+            orientation={mobileLayout ?? undefined}
+            // On a touch screen too, the calendar closes on the day that is tapped, with no OK to tap after it. A phone
+            // on its side has no room for one.
+            closeOnSelect
+            open={isOpen}
+            onOpen={() => setIsOpen(true)}
+            onClose={() => setIsOpen(false)}
             slots={{ day: BoardDay, openPickerIcon: CalendarIcon }}
-            slotProps={{ textField: { size: 'small', sx: { width: 180 } } }}
+            slotProps={{
+                field: { readOnly: isTouch },
+                ...(isTouch && { actionBar: { actions: [] } }),
+                textField: {
+                    size: 'small',
+                    onClick: isTouch ? () => setIsOpen(true) : undefined,
+                    sx: isMobileDevice ? { flex: '1 1 200px', minWidth: 0 } : { width: 180 },
+                },
+            }}
         />
     );
 }

@@ -4,15 +4,9 @@
  */
 import { TableCell, TableHead, TableRow } from '@mui/material';
 import { Fragment } from 'react';
-import { TIME_COLUMN_WIDTH } from '@/components/board/sheetStyles';
+import { TIME_COLUMN_WIDTH, YELLOW_HEADING_SHADOW } from '@/components/board/sheetStyles';
 import type { ZoneKey } from '@/lib/records';
 import { findZone, TIME_SLOT_COLOR, listVisibleZoneGroups, listVisibleZones, type ZoneGroup } from '@/lib/zones';
-
-/**
- * The sheet prints Yellow Zone in white on yellow. A shadow keeps it readable on a screen. On paper there is none,
- * because printers draw a shadow as a grey box behind the words.
- */
-const YELLOW_HEADING_SHADOW = { textShadow: '0 1px 1px rgba(0, 0, 0, 0.22)', '@media print': { textShadow: 'none' } };
 
 export interface ZoneTableHeadProps {
     hiddenZones: readonly ZoneKey[];

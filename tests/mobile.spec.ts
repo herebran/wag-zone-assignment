@@ -1,0 +1,90 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * The page's size in the browser of an iPhone 13 Pro, of a small Android phone, and of both on their side. What the
+ * page looks like goes by the size, not by the device.
+ */
+const MOBILE_PORTRAIT_SCREENS = [
+    { name: 'an iPhone 13 Pro', viewport: { width: 390, height: 664 } },
+    { name: 'a small Android phone', viewport: { width: 360, height: 640 } },
+];
+const MOBILE_LANDSCAPE_SCREENS = [
+    { name: 'an iPhone 13 Pro on its side', viewport: { width: 750, height: 342 } },
+    { name: 'an Android phone on its side', viewport: { width: 863, height: 360 } },
+];
+
+async function openSite(page: Page): Promise<void> {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Zone Assignment' })).toBeVisible();
+}
+
+/** How far the page itself scrolls sideways, in pixels. Only the grid may. */
+async function measureSidewaysScroll(page: Page): Promise<number> {
+    return page.evaluate<number>('document.documentElement.scrollWidth - document.documentElement.clientWidth');
+}
+
+for (const { name, viewport } of MOBILE_PORTRAIT_SCREENS) {
+    test.describe(name, () => {
+        test.use({ viewport, isMobile: true, hasTouch: true });
+
+        test('fits every tab, and builds a board that is there again after a reload', async ({ page }) => {
+            const pageErrors: string[] = [];
+            page.on('pageerror', (error) => pageErrors.push(error.message));
+            const tabs = page.getByRole('navigation', { name: 'Zone Assignment' });
+
+            await openSite(page);
+            await tabs.getByRole('button', { name: 'Team Members' }).tap();
+            await page.getByRole('textbox', { name: 'First name' }).fill('Jane');
+            await page.getByRole('textbox', { name: 'Last name' }).fill('Doe');
+            await page.getByRole('textbox', { name: 'Abbreviation (optional)' }).fill('JD');
+            await page.getByRole('button', { name: 'Add team member' }).tap();
+
+            // The buttons at the end of the row are on the screen, not past its edge.
+            await expect(page.getByRole('button', { name: 'Delete Jane Doe' })).toBeInViewport({ ratio: 1 });
+            expect(await measureSidewaysScroll(page)).toBe(0);
+            await tabs.getByRole('button', { name: 'Settings' }).tap();
+            expect(await measureSidewaysScroll(page)).toBe(0);
+            await tabs.getByRole('button', { name: 'Zone Board' }).tap();
+            expect(await measureSidewaysScroll(page)).toBe(0);
+
+            await page.getByRole('button', { name: 'Assign a team member to Out Window, time slot 1' }).tap();
+            await page.getByRole('checkbox', { name: 'Jane Doe (JD)' }).tap();
+            await page.getByRole('button', { name: 'Done' }).tap();
+            await page.getByRole('button', { name: 'Set the time of time slot 1' }).tap();
+            await page.getByRole('combobox', { name: 'Start of time slot 1' }).tap();
+            await page.getByRole('option', { name: '8:00 AM' }).tap();
+            await page.getByRole('button', { name: 'Done' }).tap();
+
+            await page.reload();
+            await expect(page.getByRole('button', { name: 'Out Window, time slot 1: JD' })).toBeVisible();
+            await expect(page.getByRole('button', { name: 'Time slot 1: 8 AM - 9 AM' })).toBeVisible();
+
+            // An iPhone zooms in on a field with smaller text than this.
+            await page.getByRole('tab', { name: 'Notes' }).tap();
+            await expect(page.getByRole('textbox', { name: 'When, TPR' })).toHaveCSS('font-size', '16px');
+            expect(await measureSidewaysScroll(page)).toBe(0);
+
+            expect(pageErrors).toEqual([]);
+        });
+    });
+}
+
+for (const { name, viewport } of MOBILE_LANDSCAPE_SCREENS) {
+    test.describe(name, () => {
+        test.use({ viewport, isMobile: true, hasTouch: true });
+
+        test("fits the sheet's eight time slots side by side, and every zone in the height", async ({ page }) => {
+            await openSite(page);
+
+            const grid = page.getByRole('table', { name: 'Zone assignments by zone' });
+            await expect(grid.getByRole('columnheader')).toHaveCount(9);
+            expect(await measureSidewaysScroll(page)).toBe(0);
+            await expect(grid.getByRole('button', { name: 'Set the time of time slot 8' })).toBeInViewport({
+                ratio: 1,
+            });
+
+            const box = await grid.boundingBox();
+            expect(box?.height).toBeLessThanOrEqual(viewport.height);
+        });
+    });
+}

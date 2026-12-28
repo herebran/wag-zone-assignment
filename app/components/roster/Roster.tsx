@@ -5,6 +5,7 @@
 import {
     Button,
     Chip,
+    IconButton,
     MenuItem,
     Paper,
     Select,
@@ -19,11 +20,12 @@ import {
 } from '@mui/material';
 import { IconEdit, IconTrash } from '@tabler/icons-react';
 import { useSnackbar } from 'notistack';
-import { useState } from 'react';
+import { useState, type ReactElement } from 'react';
 import ConfirmDialog from '@/components/elements/ConfirmDialog';
 import SectionCard from '@/components/elements/SectionCard';
 import AddTechnicianForm from '@/components/roster/AddTechnicianForm';
 import EditTechnicianDialog from '@/components/roster/EditTechnicianDialog';
+import useMobileLayout from '@/hooks/useMobileLayout';
 import usePharmacy from '@/hooks/usePharmacy';
 import usePharmacyState from '@/hooks/usePharmacyState';
 import { formatFullName, ROLES } from '@/lib/names';
@@ -75,7 +77,10 @@ export default function Roster() {
                         <Table
                             size='small'
                             aria-label='Pharmacy roster'
-                            sx={{ '& tbody tr:last-of-type td': { borderBottom: 0 } }}
+                            sx={{
+                                '& tbody tr:last-of-type td': { borderBottom: 0 },
+                                '& th, & td': { px: { xs: 1, sm: 2 } },
+                            }}
                         >
                             <TableHead>
                                 <TableRow
@@ -139,26 +144,25 @@ export default function Roster() {
                                             </Select>
                                         </TableCell>
                                         <TableCell>
-                                            <Stack direction='row' spacing={1} sx={{ justifyContent: 'flex-end' }}>
-                                                <Button
-                                                    size='small'
-                                                    variant='outlined'
-                                                    startIcon={<IconEdit />}
-                                                    aria-label={`Edit ${formatFullName(technician)}`}
+                                            <Stack
+                                                direction='row'
+                                                spacing={{ xs: 0, sm: 1 }}
+                                                sx={{ justifyContent: 'flex-end' }}
+                                            >
+                                                <RowAction
+                                                    label='Edit'
+                                                    name={formatFullName(technician)}
+                                                    icon={<IconEdit />}
+                                                    color='primary'
                                                     onClick={() => setEditedTechnician(technician)}
-                                                >
-                                                    Edit
-                                                </Button>
-                                                <Button
-                                                    size='small'
-                                                    variant='outlined'
+                                                />
+                                                <RowAction
+                                                    label='Delete'
+                                                    name={formatFullName(technician)}
+                                                    icon={<IconTrash />}
                                                     color='error'
-                                                    startIcon={<IconTrash />}
-                                                    aria-label={`Delete ${formatFullName(technician)}`}
                                                     onClick={() => askToDelete(technician)}
-                                                >
-                                                    Delete
-                                                </Button>
+                                                />
                                             </Stack>
                                         </TableCell>
                                     </TableRow>
@@ -193,6 +197,44 @@ export default function Roster() {
  */
 function listRoles(currentRole: string): readonly string[] {
     return ROLES.includes(currentRole) ? ROLES : [...ROLES, currentRole];
+}
+
+interface RowActionProps {
+    label: string;
+
+    /** Whose row it is, for screen readers. */
+    name: string;
+    icon: ReactElement;
+    color: 'primary' | 'error';
+    onClick: () => void;
+}
+
+/**
+ * A button at the end of a row. On an upright phone it is only its icon, so the row fits the screen.
+ */
+function RowAction({ label, name, icon, color, onClick }: RowActionProps) {
+    const isNarrow = useMobileLayout() === 'portrait';
+
+    if (isNarrow) {
+        return (
+            <IconButton color={color} aria-label={`${label} ${name}`} onClick={onClick}>
+                {icon}
+            </IconButton>
+        );
+    }
+
+    return (
+        <Button
+            size='small'
+            variant='outlined'
+            color={color}
+            startIcon={icon}
+            aria-label={`${label} ${name}`}
+            onClick={onClick}
+        >
+            {label}
+        </Button>
+    );
 }
 
 interface RosterNameProps {

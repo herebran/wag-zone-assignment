@@ -42,6 +42,28 @@ export const ZONE_TABLE_STYLES = {
     '& tbody tr:nth-of-type(even) td:first-of-type': { bgcolor: SHEET_COLORS.alternateTimeCell },
 } satisfies SxProps<Theme>;
 
+/**
+ * The zone grid on a phone, on top of ZONE_TABLE_STYLES: tighter, with cells a thumb can hit. Each cell is the frame for
+ * the button in it, which reaches over the whole cell.
+ */
+export const MOBILE_TABLE_STYLES = {
+    [`& .${tableCellClasses.root}`]: { position: 'relative' },
+    [`& .${tableCellClasses.head}`]: { px: 0.25, py: 0.5, fontSize: '0.7rem' },
+    [`& .${tableCellClasses.body}`]: { height: 46, px: 0.25, verticalAlign: 'middle' },
+} satisfies SxProps<Theme>;
+
+/** A column that stays in place while the rest of its table scrolls sideways under it. */
+export const FROZEN_COLUMN = { position: 'sticky', left: 0, zIndex: 1 } satisfies SxProps<Theme>;
+
+/**
+ * The sheet prints Yellow Zone in white on yellow. A shadow keeps it readable on a screen. On paper there is none,
+ * because printers draw a shadow as a grey box behind the words.
+ */
+export const YELLOW_HEADING_SHADOW = {
+    textShadow: '0 1px 1px rgba(0, 0, 0, 0.22)',
+    '@media print': { textShadow: 'none' },
+} satisfies SxProps<Theme>;
+
 export const SECTION_TABLE_STYLES = {
     [`& .${tableCellClasses.root}`]: {
         border: 1,

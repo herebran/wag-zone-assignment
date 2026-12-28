@@ -50,7 +50,7 @@ function Ic3Calls({ ic3Calls }: Ic3CallsProps) {
                                     }
                                 />
                             </TableCell>
-                            <TableCell>
+                            <TableCell sx={{ position: 'relative' }}>
                                 <AssignmentCell
                                     target={{ kind: 'ic3Call', queue }}
                                     technicianIds={ic3Calls[queue].technicianIds}

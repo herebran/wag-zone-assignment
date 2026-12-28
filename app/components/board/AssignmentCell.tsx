@@ -1,12 +1,15 @@
 /**
  * The technicians assigned to one place on the board: a chip for each, and a button that opens the roster to add
  * another. Several people can share a station. The same cell is used in the zone grid, the calls for IC3 and the notes.
- * A note can also go to everyone, with one chip, "All", in place of the names.
+ * A note can also go to everyone, with one chip, "All", in place of the names. On a phone the cell is one button
+ * instead (AssignmentButton).
  */
 import { Box, Chip, Divider, IconButton, Menu, MenuItem, Stack, Tooltip } from '@mui/material';
 import { IconPlus } from '@tabler/icons-react';
 import { bindMenu, bindTrigger, usePopupState } from 'material-ui-popup-state/hooks';
 import { useId } from 'react';
+import AssignmentButton from '@/components/board/AssignmentButton';
+import useMobileLayout from '@/hooks/useMobileLayout';
 import usePharmacy from '@/hooks/usePharmacy';
 import usePharmacyState from '@/hooks/usePharmacyState';
 import {
@@ -33,13 +36,13 @@ export interface AssignmentCellProps {
     isLead?: boolean;
 }
 
-export default function AssignmentCell({
-    target,
-    technicianIds,
-    isForEveryone = false,
-    label,
-    isLead = false,
-}: AssignmentCellProps) {
+export default function AssignmentCell(props: AssignmentCellProps) {
+    const isMobileDevice = useMobileLayout() !== null;
+
+    return isMobileDevice ? <AssignmentButton {...props} /> : <AssignmentChips {...props} />;
+}
+
+function AssignmentChips({ target, technicianIds, isForEveryone = false, label, isLead = false }: AssignmentCellProps) {
     const pharmacy = usePharmacy();
     const technicians = usePharmacyState((state) => state.technicians);
     const nameStyle = usePharmacyState((state) => state.settings.nameStyle);

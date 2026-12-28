@@ -1,0 +1,154 @@
+/**
+ * The zone grid on an upright phone: a row for each time slot, with the times staying in place while the stations scroll
+ * sideways. Green and Blue Zone's four stations fit side by side, and the buttons above show fewer stations, wider.
+ */
+import {
+    Box,
+    Table,
+    TableBody,
+    TableCell,
+    TableContainer,
+    TableHead,
+    TableRow,
+    ToggleButton,
+    ToggleButtonGroup,
+} from '@mui/material';
+import AssignmentCell from '@/components/board/AssignmentCell';
+import {
+    FROZEN_COLUMN,
+    MOBILE_TABLE_STYLES,
+    YELLOW_HEADING_SHADOW,
+    ZONE_TABLE_STYLES,
+} from '@/components/board/sheetStyles';
+import TimeSlotButton from '@/components/board/TimeSlotButton';
+import type { Settings, TimeSlot, ZoneKey } from '@/lib/records';
+import { findZone, findZoneColor, listVisibleZoneGroups, TIME_SLOT_COLOR } from '@/lib/zones';
+
+const TIME_WIDTH = 62;
+
+/** The narrowest a station gets: room for "Chris N.", or for most of a full name when the board writes those. */
+const STATION_WIDTH = 68;
+const FULL_NAME_STATION_WIDTH = 104;
+
+interface ZoneFilter {
+    name: string;
+    zones: readonly ZoneKey[];
+
+    /** The zone's colour. None for a filter of several zones. */
+    color?: string;
+}
+
+export interface MobileZoneTableProps {
+    timeSlots: readonly TimeSlot[];
+    settings: Settings;
+
+    /** The name of the filter picked, or null before one is. */
+    filterName: string | null;
+    onFilterChange: (name: string) => void;
+}
+
+export default function MobileZoneTable({ timeSlots, settings, filterName, onFilterChange }: MobileZoneTableProps) {
+    // The zones that were picked can be turned off since. Show all of them then.
+    const filters = listFilters(settings.hiddenZones);
+    const filter = filters.find(({ name }) => name === filterName) ?? filters[0];
+    const stationWidth = settings.nameStyle === 'abbreviation' ? STATION_WIDTH : FULL_NAME_STATION_WIDTH;
+
+    // Tapping the filter that is on would turn it off. Ignore that, so one is always on.
+    const chooseFilter = (_event: unknown, chosenName: string | null) => {
+        if (chosenName !== null) {
+            onFilterChange(chosenName);
+        }
+    };
+
+    return (
+        <>
+            <ToggleButtonGroup
+                exclusive
+                fullWidth
+                size='small'
+                color='primary'
+                value={filter.name}
+                onChange={chooseFilter}
+                aria-label='Zones to show'
+                sx={{ mb: 1, bgcolor: 'background.paper' }}
+            >
+                {filters.map(({ name, zones, color }) => (
+                    <ToggleButton key={name} value={name} sx={{ gap: 0.75, py: 0.5 }}>
+                        {color && (
+                            <Box aria-hidden sx={{ width: 10, height: 10, borderRadius: '2px', bgcolor: color }} />
+                        )}
+                        {color ? name : `${name} (${zones.length})`}
+                    </ToggleButton>
+                ))}
+            </ToggleButtonGroup>
+            <TableContainer>
+                <Table
+                    size='small'
+                    aria-label='Zone assignments by time slot'
+                    sx={[
+                        ZONE_TABLE_STYLES,
+                        MOBILE_TABLE_STYLES,
+                        {
+                            minWidth: TIME_WIDTH + filter.zones.length * (stationWidth + 2),
+                            '& th:first-of-type, & td:first-of-type': FROZEN_COLUMN,
+                        },
+                    ]}
+                >
+                    <TableHead>
+                        <TableRow>
+                            <TableCell sx={{ width: TIME_WIDTH, bgcolor: TIME_SLOT_COLOR }}>Time</TableCell>
+                            {filter.zones.map((key) => (
+                                <TableCell
+                                    key={key}
+                                    sx={[{ bgcolor: findZoneColor(key) }, key === 'yellow' && YELLOW_HEADING_SHADOW]}
+                                >
+                                    {findZone(key).label}
+                                </TableCell>
+                            ))}
+                        </TableRow>
+                    </TableHead>
+                    <TableBody>
+                        {timeSlots.map((slot, slotIndex) => (
+                            // oxlint-disable-next-line react/no-array-index-key -- time slots are only added and removed at the end, so the index is stable
+                            <TableRow key={slotIndex}>
+                                <TableCell>
+                                    <TimeSlotButton slot={slot} slotIndex={slotIndex} settings={settings} />
+                                </TableCell>
+                                {filter.zones.map((key) => (
+                                    <TableCell key={key}>
+                                        <AssignmentCell
+                                            target={{ kind: 'zone', slotIndex, zone: key }}
+                                            technicianIds={slot.assignments[key]}
+                                            label={`${findZone(key).label}, time slot ${slotIndex + 1}`}
+                                            isLead={key === 'cpwLead'}
+                                        />
+                                    </TableCell>
+                                ))}
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            </TableContainer>
+        </>
+    );
+}
+
+/**
+ * All the zones, each zone with more than one station (Green and Blue), then the rest together.
+ */
+function listFilters(hiddenZones: readonly ZoneKey[]): ZoneFilter[] {
+    const groups = listVisibleZoneGroups(hiddenZones);
+    const otherZones = groups.filter((group) => !group.stationColor).flatMap((group) => group.zones);
+
+    const filters: ZoneFilter[] = [
+        { name: 'All', zones: groups.flatMap((group) => group.zones) },
+        ...groups
+            .filter((group) => group.stationColor)
+            .map(({ label, color, zones }) => ({ name: label.replace(' Zone', ''), color, zones })),
+    ];
+    if (otherZones.length > 0) {
+        filters.push({ name: 'Other', zones: otherZones });
+    }
+
+    return filters;
+}

@@ -10,6 +10,7 @@ import {
     Table,
     TableBody,
     TableCell,
+    tableCellClasses,
     TableHead,
     TableRow,
     Typography,
@@ -39,11 +40,15 @@ function Notes({ notes }: NotesProps) {
             <Typography variant='sheetSection' sx={{ mb: 1 }}>
                 Other notes and priorities:
             </Typography>
-            <Table size='small' aria-label='Other notes and priorities' sx={SECTION_TABLE_STYLES}>
+            <Table
+                size='small'
+                aria-label='Other notes and priorities'
+                sx={[SECTION_TABLE_STYLES, { [`& .${tableCellClasses.root}`]: { px: { xs: 0.5, sm: 1 } } }]}
+            >
                 <TableHead>
                     <TableRow>
-                        <TableCell sx={{ width: '34%' }}>What:</TableCell>
-                        <TableCell sx={{ width: '26%' }}>When:</TableCell>
+                        <TableCell sx={{ width: { xs: '32%', sm: '34%' } }}>What:</TableCell>
+                        <TableCell sx={{ width: { xs: '31%', sm: '26%' } }}>When:</TableCell>
                         <TableCell>Who:</TableCell>
                     </TableRow>
                 </TableHead>
@@ -88,7 +93,7 @@ function Notes({ notes }: NotesProps) {
                                         onChange={(text) => setText(noteIndex, 'when', text)}
                                     />
                                 </TableCell>
-                                <TableCell>
+                                <TableCell sx={{ position: 'relative' }}>
                                     <AssignmentCell
                                         target={{ kind: 'note', noteIndex }}
                                         technicianIds={note.technicianIds}

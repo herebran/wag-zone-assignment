@@ -2,12 +2,13 @@
  * The Backup menu: saves everything in the browser as a .json file, and restores from one. The browser keeps the data
  * on this computer only, so a backup is how it is kept safe and moved to another computer.
  */
-import { Button, ListItemIcon, ListItemText, Menu, MenuItem } from '@mui/material';
+import { Button, IconButton, ListItemIcon, ListItemText, Menu, MenuItem } from '@mui/material';
 import { IconChevronDown, IconDeviceFloppy, IconFileDownload, IconFileUpload } from '@tabler/icons-react';
 import { bindMenu, bindTrigger, usePopupState } from 'material-ui-popup-state/hooks';
 import { useSnackbar } from 'notistack';
 import { useId, useRef, useState, type ChangeEvent } from 'react';
 import RestoreBackupDialog from '@/components/backup/RestoreBackupDialog';
+import useMobileLayout from '@/hooks/useMobileLayout';
 import usePharmacy from '@/hooks/usePharmacy';
 import { nameBackupFile, BackupError, readBackup, type Backup } from '@/lib/backup';
 import { toIsoDate } from '@/lib/dates';
@@ -19,6 +20,7 @@ export default function BackupMenu() {
     const [backupToRestore, setBackupToRestore] = useState<Backup | null>(null);
     const fileInput = useRef<HTMLInputElement>(null);
     const buttonId = useId();
+    const isMobileDevice = useMobileLayout() !== null;
     const menu = usePopupState({ variant: 'popover', popupId: useId() });
 
     const downloadBackup = () => {
@@ -69,17 +71,23 @@ export default function BackupMenu() {
 
     return (
         <>
-            <Button
-                id={buttonId}
-                color='inherit'
-                variant='outlined'
-                size='small'
-                startIcon={<IconDeviceFloppy />}
-                endIcon={<IconChevronDown />}
-                {...bindTrigger(menu)}
-            >
-                Backup
-            </Button>
+            {isMobileDevice ? (
+                <IconButton id={buttonId} color='inherit' aria-label='Backup' {...bindTrigger(menu)}>
+                    <IconDeviceFloppy />
+                </IconButton>
+            ) : (
+                <Button
+                    id={buttonId}
+                    color='inherit'
+                    variant='outlined'
+                    size='small'
+                    startIcon={<IconDeviceFloppy />}
+                    endIcon={<IconChevronDown />}
+                    {...bindTrigger(menu)}
+                >
+                    Backup
+                </Button>
+            )}
             <Menu {...bindMenu(menu)} slotProps={{ list: { 'aria-labelledby': buttonId } }}>
                 <MenuItem onClick={downloadBackup}>
                     <ListItemIcon>
