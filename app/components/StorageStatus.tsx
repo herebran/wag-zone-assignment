@@ -62,15 +62,16 @@ export default function StorageStatus() {
                 label={look.label}
                 color={look.color}
                 variant={isSaved ? 'outlined' : 'filled'}
-                sx={
-                    isSaved
-                        ? {
-                              borderColor: 'rgba(255, 255, 255, 0.4)',
-                              color: 'inherit',
-                              '& .MuiChip-icon': { color: 'inherit' },
-                          }
-                        : undefined
-                }
+                sx={[
+                    isSaved && {
+                        borderColor: 'rgba(255, 255, 255, 0.4)',
+                        color: 'inherit',
+                        '& .MuiChip-icon': { color: 'inherit' },
+                    },
+
+                    // On a phone it takes a row of its own, under the buttons.
+                    isMobileDevice && { order: 1, width: '100%', mb: 1 },
+                ]}
             />
         </Tooltip>
     );

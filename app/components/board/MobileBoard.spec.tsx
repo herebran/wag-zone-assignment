@@ -184,16 +184,17 @@ describe('MobileBoard', () => {
         await waitForElementToBeRemoved(calendar);
     });
 
-    it('goes between the tabs from the bar at the bottom, with Print and Export only on the board', async () => {
+    it('goes between the tabs from the bar at the bottom, with Export only on the board and no Print', async () => {
         showOnMobile('portrait');
         const { user } = renderApp({ prepare: addSampleTechnicians });
         const tabs = within(screen.getByRole('navigation', { name: 'Zone Assignment' }));
-        expect(screen.getByRole('button', { name: 'Print' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Export' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Print' })).not.toBeInTheDocument();
 
         await user.click(tabs.getByRole('button', { name: 'Team Members' }));
         expect(screen.getByRole('table', { name: 'Pharmacy roster' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Edit Jane Doe' })).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Print' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Export' })).not.toBeInTheDocument();
     });
 
     it.each(['portrait', 'landscape'] as const)('has the footer in the Settings alone (%s)', async (mobileLayout) => {

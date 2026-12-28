@@ -1,6 +1,6 @@
 /**
  * The bar across the top of the page: the app's name, whether changes are saved, and the Print, Export and Backup
- * buttons. On a phone it is one row, with icons in place of the buttons.
+ * buttons. On a phone it is one row, with icons in place of the buttons and no Print: Export has the board as a PDF.
  */
 import { AppBar, Box, Button, Container, IconButton, Stack, Toolbar, Tooltip, Typography } from '@mui/material';
 import { IconFileExport, IconPrinter, IconUsers } from '@tabler/icons-react';
@@ -40,23 +40,21 @@ export default function TopBar({ contentWidth, isBoardShown, children, onExport 
                     sx={{ flexWrap: 'wrap', gap: isMobileDevice ? 0.5 : 1.25, py: isMobileDevice ? 0 : 1 }}
                 >
                     <Stack direction='row' spacing={1.25} sx={{ alignItems: 'center', mr: 'auto' }}>
-                        {!isMobileDevice && (
-                            <Box
-                                aria-hidden
-                                sx={{
-                                    display: 'grid',
-                                    placeItems: 'center',
-                                    width: 30,
-                                    height: 30,
-                                    borderRadius: 1.5,
-                                    bgcolor: 'common.white',
-                                    color: 'primary.main',
-                                    fontSize: 21,
-                                }}
-                            >
-                                <IconUsers size={20} />
-                            </Box>
-                        )}
+                        <Box
+                            aria-hidden
+                            sx={{
+                                display: 'grid',
+                                placeItems: 'center',
+                                width: 30,
+                                height: 30,
+                                borderRadius: 1.5,
+                                bgcolor: 'common.white',
+                                color: 'primary.main',
+                                fontSize: 21,
+                            }}
+                        >
+                            <IconUsers size={20} />
+                        </Box>
                         {/* A phone does not show the sheet's own title, so this is the page's heading there. */}
                         <Typography
                             variant='subtitle1'
@@ -69,12 +67,14 @@ export default function TopBar({ contentWidth, isBoardShown, children, onExport 
                     </Stack>
                     {children}
                     <StorageStatus />
-                    <BoardAction
-                        label='Print'
-                        icon={<IconPrinter />}
-                        isEnabled={isBoardShown}
-                        onClick={() => window.print()}
-                    />
+                    {!isMobileDevice && (
+                        <BoardAction
+                            label='Print'
+                            icon={<IconPrinter />}
+                            isEnabled={isBoardShown}
+                            onClick={() => window.print()}
+                        />
+                    )}
                     <BoardAction label='Export' icon={<IconFileExport />} isEnabled={isBoardShown} onClick={onExport} />
                     <BackupMenu />
                 </Toolbar>
