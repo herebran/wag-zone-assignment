@@ -23,6 +23,12 @@ async function measureSidewaysScroll(page: Page): Promise<number> {
     return page.evaluate<number>('document.documentElement.scrollWidth - document.documentElement.clientWidth');
 }
 
+/** How much of the board date is cut off at its end, in pixels. */
+async function measureCutOffDate(page: Page): Promise<number> {
+    const date = "document.querySelector('main .MuiPickersSectionList-root')";
+    return page.evaluate<number>(`${date}.scrollWidth - ${date}.clientWidth`);
+}
+
 for (const { name, viewport } of MOBILE_PORTRAIT_SCREENS) {
     test.describe(name, () => {
         test.use({ viewport, isMobile: true, hasTouch: true });
@@ -69,6 +75,14 @@ for (const { name, viewport } of MOBILE_PORTRAIT_SCREENS) {
             expect(await measureSidewaysScroll(page)).toBe(0);
 
             expect(pageErrors).toEqual([]);
+        });
+
+        test('has room for the longest board date', async ({ page }) => {
+            await page.clock.setFixedTime(new Date(2029, 4, 30, 12));
+            await openSite(page);
+
+            await expect(page.getByRole('group', { name: 'Board date' })).toContainText('2029');
+            expect(await measureCutOffDate(page)).toBe(0);
         });
     });
 }

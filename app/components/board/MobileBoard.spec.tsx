@@ -177,7 +177,10 @@ describe('MobileBoard', () => {
         showOnMobile('portrait');
         const { pharmacy, user } = renderApp();
 
-        await user.click(screen.getByRole('spinbutton', { name: 'Day' }));
+        // The label is not on the screen, but the field is still named by it.
+        const field = screen.getByRole('group', { name: 'Board date' });
+        expect(within(field.parentElement!).getByText('Board date', { selector: 'label' })).not.toBeVisible();
+        await user.click(within(field).getByRole('spinbutton', { name: 'Day' }));
         const calendar = await screen.findByRole('dialog');
         await user.click(within(calendar).getByRole('gridcell', { name: '10' }));
 

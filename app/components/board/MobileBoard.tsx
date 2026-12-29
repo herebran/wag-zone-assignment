@@ -36,7 +36,7 @@ export default function MobileBoard({ mobileLayout }: MobileBoardProps) {
     const section = isChosenShown ? chosenSection : 'zones';
 
     return (
-        // The date's label sits on the top edge of its field, so it needs more room under the top bar.
+        // A little more room under the top bar than between the rows.
         <Stack spacing={1} sx={{ flexGrow: 1, pt: 0.75 }}>
             <Stack direction={isLandscape ? 'row' : 'column'} spacing={1}>
                 <BoardToolbar />
@@ -54,7 +54,7 @@ export default function MobileBoard({ mobileLayout }: MobileBoardProps) {
                             borderRadius: 1,
                             bgcolor: 'background.paper',
 
-                            // The border's two pixels come off the tabs, so the box is as tall as the toolbar's buttons.
+                            // The border's two pixels come off the tabs, so the box is as tall as the toolbar.
                             '& .MuiTab-root': { minWidth: 0, minHeight: 38, px: 1, py: 0 },
                         }}
                     >

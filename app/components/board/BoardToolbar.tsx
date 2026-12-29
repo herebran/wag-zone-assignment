@@ -1,11 +1,12 @@
 /**
  * The controls above the sheet: the board's date, the list of saved boards, the zones in use, undo and redo, the
  * buttons that copy another day over the board or generate boards from a schedule, and a menu that clears or deletes
- * the board. On a phone it is one row: the date, undo and redo, and the menu, which has the rest in it.
+ * the board. On a phone it is one bar: the date, undo and redo, and the menu, which has the rest in it.
  */
 import {
     Button,
     ButtonGroup,
+    buttonGroupClasses,
     Divider,
     ListItemIcon,
     ListItemText,
@@ -15,6 +16,7 @@ import {
     Stack,
     TextField,
 } from '@mui/material';
+import type { SxProps, Theme } from '@mui/material/styles';
 import {
     IconArrowBackUp,
     IconArrowForwardUp,
@@ -50,6 +52,24 @@ const MORE_MENU_PLACE = {
     transformOrigin: { vertical: 'top', horizontal: 'right' },
 } as const;
 
+/** The controls in a row, on a computer. The buttons are as tall as the fields next to them. */
+const ROW_STYLES = {
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    '& .MuiButton-root': { height: 40 },
+} satisfies SxProps<Theme>;
+
+/** The controls joined into one bar, on a phone. The bar is 40 pixels tall, two of them its border. */
+const MOBILE_BAR_STYLES = {
+    alignItems: 'center',
+    '& .MuiButton-root, & .MuiPickersInputBase-root': { height: 38 },
+
+    // The line between undo and redo, in the colour of the other lines.
+    [`& .${buttonGroupClasses.root} .${buttonGroupClasses.grouped}.${buttonGroupClasses.firstButton}`]: {
+        borderColor: 'divider',
+    },
+} satisfies SxProps<Theme>;
+
 /** An action that is a button or a field on a computer, and in the menu on a phone. */
 interface MobileAction {
     label: string;
@@ -68,6 +88,7 @@ export default function BoardToolbar() {
     const canRedo = usePharmacyState((state) => state.canRedo);
     const hiddenZones = usePharmacyState((state) => state.settings.hiddenZones);
     const isMobileDevice = useMobileLayout() !== null;
+    const buttonVariant = isMobileDevice ? 'text' : 'outlined';
     const [openDialog, setOpenDialog] = useState<'clear' | 'delete' | 'copy' | 'schedule' | null>(null);
     const moreButtonId = useId();
     const moreMenu = usePopupState({ variant: 'popover', popupId: useId() });
@@ -150,24 +171,13 @@ export default function BoardToolbar() {
     ];
 
     return (
-        <Paper
-            variant='outlined'
-            // On a phone the row sits right on the page, to leave its width to the controls.
-            sx={isMobileDevice ? { border: 0, bgcolor: 'transparent' } : { p: 1.5 }}
-        >
+        <Paper variant='outlined' sx={isMobileDevice ? undefined : { p: 1.5 }}>
             <Stack
                 direction='row'
-                spacing={isMobileDevice ? 1 : 1.25}
+                spacing={isMobileDevice ? 0 : 1.25}
+                divider={isMobileDevice && <Divider orientation='vertical' flexItem />}
                 useFlexGap
-                // Make the buttons as tall as the fields next to them.
-                sx={{
-                    flexWrap: isMobileDevice ? 'nowrap' : 'wrap',
-                    alignItems: 'center',
-                    '& .MuiButton-root': { height: 40 },
-                    '& .MuiButton-root, & .MuiPickersInputBase-root': isMobileDevice
-                        ? { bgcolor: 'background.paper' }
-                        : {},
-                }}
+                sx={isMobileDevice ? MOBILE_BAR_STYLES : ROW_STYLES}
             >
                 <BoardDatePicker />
                 {!isMobileDevice && (
@@ -203,7 +213,7 @@ export default function BoardToolbar() {
                         <Divider orientation='vertical' flexItem sx={{ display: { xs: 'none', lg: 'block' } }} />
                     </>
                 )}
-                <ButtonGroup variant='outlined' aria-label='Undo and redo'>
+                <ButtonGroup variant={buttonVariant} aria-label='Undo and redo'>
                     <Button
                         disabled={!canUndo}
                         aria-label='Undo'
@@ -238,7 +248,7 @@ export default function BoardToolbar() {
                     )}
                     <Button
                         id={moreButtonId}
-                        variant='outlined'
+                        variant={buttonVariant}
                         aria-label='More board actions'
                         title='More board actions'
                         {...bindTrigger(moreMenu)}

@@ -3,8 +3,10 @@
  * opens that day's board. On a touch screen the date cannot be typed, and tapping it opens the calendar.
  */
 import { Badge, useMediaQuery } from '@mui/material';
+import type { SxProps, Theme } from '@mui/material/styles';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import { PickerDay, type PickerDayProps } from '@mui/x-date-pickers/PickerDay';
+import { pickersOutlinedInputClasses as outlineClasses } from '@mui/x-date-pickers/PickersTextField';
 import { IconCalendar } from '@tabler/icons-react';
 import { isValid, isWithinInterval } from 'date-fns';
 import { useMemo, useState } from 'react';
@@ -22,6 +24,17 @@ const LATEST_DATE = new Date(2099, 11, 31);
 
 /** The date on a phone: "Sun, Dec 27, 2026". The sheet's heading, which has the day of the week, is not shown there. */
 const MOBILE_FORMAT = 'EEE, MMM d, yyyy';
+
+/** On a phone the toolbar's bar is the field's border. The field shows its own for the focus and for a wrong date. */
+const MOBILE_FIELD_STYLES = {
+    flex: '1 1 200px',
+    minWidth: 0,
+
+    // With more than this at the sides, the longest dates are cut off on a small phone.
+    [`& .${outlineClasses.root}`]: { px: 1.5 },
+    [`& .${outlineClasses.root}:not(.${outlineClasses.focused}, .${outlineClasses.error}) .${outlineClasses.notchedOutline}`]:
+        { borderColor: 'transparent' },
+} satisfies SxProps<Theme>;
 
 export default function BoardDatePicker() {
     const pharmacy = usePharmacy();
@@ -65,7 +78,10 @@ export default function BoardDatePicker() {
                 textField: {
                     size: 'small',
                     onClick: isTouch ? () => setIsOpen(true) : undefined,
-                    sx: isMobileDevice ? { flex: '1 1 200px', minWidth: 0 } : { width: 180 },
+                    sx: isMobileDevice ? MOBILE_FIELD_STYLES : { width: 180 },
+
+                    // The bar has no edge for the label to sit on. Screen readers still read it.
+                    slotProps: isMobileDevice ? { inputLabel: { shrink: false, sx: { display: 'none' } } } : undefined,
                 },
             }}
         />
