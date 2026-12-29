@@ -49,7 +49,13 @@ export default function MobileBoard({ mobileLayout }: MobileBoardProps) {
                         sx={{
                             flexGrow: 1,
                             minHeight: 40,
-                            '& .MuiTab-root': { minWidth: 0, minHeight: 40, px: 1, py: 0 },
+                            border: 1,
+                            borderColor: 'divider',
+                            borderRadius: 1,
+                            bgcolor: 'background.paper',
+
+                            // The border's two pixels come off the tabs, so the box is as tall as the toolbar's buttons.
+                            '& .MuiTab-root': { minWidth: 0, minHeight: 38, px: 1, py: 0 },
                         }}
                     >
                         <Tab value='zones' label='Zones' />
