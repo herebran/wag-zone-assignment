@@ -52,6 +52,12 @@ export const MOBILE_TABLE_STYLES = {
     [`& .${tableCellClasses.body}`]: { height: 46, px: 0.25, verticalAlign: 'middle' },
 } satisfies SxProps<Theme>;
 
+/**
+ * The white box around the zone grid on a phone. With the gap around the grid's own cells it leaves the 12 pixels that
+ * the boxes of the metrics and the notes do.
+ */
+export const MOBILE_GRID_BOX = { p: 1.25 } satisfies SxProps<Theme>;
+
 /** A column that stays in place while the rest of its table scrolls sideways under it. */
 export const FROZEN_COLUMN = { position: 'sticky', left: 0, zIndex: 1 } satisfies SxProps<Theme>;
 

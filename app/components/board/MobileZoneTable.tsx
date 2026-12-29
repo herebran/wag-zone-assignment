@@ -4,6 +4,7 @@
  */
 import {
     Box,
+    Paper,
     Table,
     TableBody,
     TableCell,
@@ -17,6 +18,7 @@ import {
 import AssignmentCell from '@/components/board/AssignmentCell';
 import {
     FROZEN_COLUMN,
+    MOBILE_GRID_BOX,
     MOBILE_TABLE_STYLES,
     YELLOW_HEADING_SHADOW,
     ZONE_TABLE_STYLES,
@@ -83,66 +85,76 @@ export default function MobileZoneTable({ timeSlots, settings, filterName, onFil
                     </ToggleButton>
                 ))}
             </ToggleButtonGroup>
-            <TableContainer
-                sx={{
-                    // The rows share the height left on the screen: all of it with a full sheet's time slots, less with
-                    // fewer, so that a few rows are not huge. As a grid, this stretches the table to fill it.
-                    display: 'grid',
-                    flexGrow: Math.min(timeSlots.length / DEFAULT_TIME_SLOT_COUNT, 1),
-                }}
+            <Paper
+                variant='outlined'
+                sx={[
+                    MOBILE_GRID_BOX,
+                    {
+                        // The rows share the height left on the screen: all of it with a full sheet's time slots, less
+                        // with fewer, so that a few rows are not huge. As grids, this and the container stretch the
+                        // table to fill it.
+                        display: 'grid',
+                        flexGrow: Math.min(timeSlots.length / DEFAULT_TIME_SLOT_COUNT, 1),
+                    },
+                ]}
             >
-                <Table
-                    size='small'
-                    aria-label='Zone assignments by time slot'
-                    sx={[
-                        ZONE_TABLE_STYLES,
-                        MOBILE_TABLE_STYLES,
-                        {
-                            // Firefox gives the height to spare to the rows with no height set. So the heading has one,
-                            // which its text outgrows, and a time slot's row gets its least height from its buttons.
-                            [`& .${tableCellClasses.head}`]: { height: '1px' },
-                            [`& .${tableCellClasses.body}`]: { height: 'auto' },
-                            '& tbody button': { minHeight: 36 },
-                            minWidth: TIME_WIDTH + filter.zones.length * (stationWidth + 2),
-                            '& th:first-of-type, & td:first-of-type': FROZEN_COLUMN,
-                        },
-                    ]}
-                >
-                    <TableHead>
-                        <TableRow>
-                            <TableCell sx={{ width: TIME_WIDTH, bgcolor: TIME_SLOT_COLOR }}>Time</TableCell>
-                            {filter.zones.map((key) => (
-                                <TableCell
-                                    key={key}
-                                    sx={[{ bgcolor: findZoneColor(key) }, key === 'yellow' && YELLOW_HEADING_SHADOW]}
-                                >
-                                    {findZone(key).label}
-                                </TableCell>
-                            ))}
-                        </TableRow>
-                    </TableHead>
-                    <TableBody>
-                        {timeSlots.map((slot, slotIndex) => (
-                            // oxlint-disable-next-line react/no-array-index-key -- time slots are only added and removed at the end, so the index is stable
-                            <TableRow key={slotIndex}>
-                                <TableCell>
-                                    <TimeSlotButton slot={slot} slotIndex={slotIndex} settings={settings} />
-                                </TableCell>
+                <TableContainer sx={{ display: 'grid' }}>
+                    <Table
+                        size='small'
+                        aria-label='Zone assignments by time slot'
+                        sx={[
+                            ZONE_TABLE_STYLES,
+                            MOBILE_TABLE_STYLES,
+                            {
+                                // Firefox gives the height to spare to the rows with no height set. So the heading has one,
+                                // which its text outgrows, and a time slot's row gets its least height from its buttons.
+                                [`& .${tableCellClasses.head}`]: { height: '1px' },
+                                [`& .${tableCellClasses.body}`]: { height: 'auto' },
+                                '& tbody button': { minHeight: 36 },
+                                minWidth: TIME_WIDTH + filter.zones.length * (stationWidth + 2),
+                                '& th:first-of-type, & td:first-of-type': FROZEN_COLUMN,
+                            },
+                        ]}
+                    >
+                        <TableHead>
+                            <TableRow>
+                                <TableCell sx={{ width: TIME_WIDTH, bgcolor: TIME_SLOT_COLOR }}>Time</TableCell>
                                 {filter.zones.map((key) => (
-                                    <TableCell key={key}>
-                                        <AssignmentCell
-                                            target={{ kind: 'zone', slotIndex, zone: key }}
-                                            technicianIds={slot.assignments[key]}
-                                            label={`${findZone(key).label}, time slot ${slotIndex + 1}`}
-                                            isLead={key === 'cpwLead'}
-                                        />
+                                    <TableCell
+                                        key={key}
+                                        sx={[
+                                            { bgcolor: findZoneColor(key) },
+                                            key === 'yellow' && YELLOW_HEADING_SHADOW,
+                                        ]}
+                                    >
+                                        {findZone(key).label}
                                     </TableCell>
                                 ))}
                             </TableRow>
-                        ))}
-                    </TableBody>
-                </Table>
-            </TableContainer>
+                        </TableHead>
+                        <TableBody>
+                            {timeSlots.map((slot, slotIndex) => (
+                                // oxlint-disable-next-line react/no-array-index-key -- time slots are only added and removed at the end, so the index is stable
+                                <TableRow key={slotIndex}>
+                                    <TableCell>
+                                        <TimeSlotButton slot={slot} slotIndex={slotIndex} settings={settings} />
+                                    </TableCell>
+                                    {filter.zones.map((key) => (
+                                        <TableCell key={key}>
+                                            <AssignmentCell
+                                                target={{ kind: 'zone', slotIndex, zone: key }}
+                                                technicianIds={slot.assignments[key]}
+                                                label={`${findZone(key).label}, time slot ${slotIndex + 1}`}
+                                                isLead={key === 'cpwLead'}
+                                            />
+                                        </TableCell>
+                                    ))}
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                </TableContainer>
+            </Paper>
         </>
     );
 }
