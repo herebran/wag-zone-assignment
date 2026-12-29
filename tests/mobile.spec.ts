@@ -95,7 +95,9 @@ test.describe('an iPhone 17, with height to spare', () => {
 
         const button = await page.getByRole('button', { name: 'Add time slot' }).boundingBox();
         const bar = await page.getByRole('navigation', { name: 'Zone Assignment' }).boundingBox();
-        expect((bar?.y ?? 0) - (button?.y ?? 0) - (button?.height ?? 0)).toBeCloseTo(16, 0);
+
+        // The page's 16 pixels, and the border of the bar the button is in.
+        expect((bar?.y ?? 0) - (button?.y ?? 0) - (button?.height ?? 0)).toBeCloseTo(17, 0);
         expect(
             await page.evaluate<number>('document.documentElement.scrollHeight - document.documentElement.clientHeight')
         ).toBe(0);

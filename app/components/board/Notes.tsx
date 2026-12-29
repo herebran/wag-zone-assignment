@@ -4,7 +4,6 @@
  */
 import {
     Box,
-    Button,
     IconButton,
     Stack,
     Table,
@@ -20,6 +19,7 @@ import { memo } from 'react';
 import AssignmentCell from '@/components/board/AssignmentCell';
 import SheetInput from '@/components/board/SheetInput';
 import { SECTION_TABLE_STYLES } from '@/components/board/sheetStyles';
+import TableButtons from '@/components/board/TableButtons';
 import usePharmacy from '@/hooks/usePharmacy';
 import { addNote, removeNote, setNoteText } from '@/lib/board';
 import type { Note } from '@/lib/records';
@@ -106,16 +106,9 @@ function Notes({ notes }: NotesProps) {
                     })}
                 </TableBody>
             </Table>
-            <Stack direction='row' sx={{ justifyContent: 'flex-end', mt: 1 }}>
-                <Button
-                    size='small'
-                    variant='outlined'
-                    startIcon={<IconPlus />}
-                    onClick={() => pharmacy.changeBoard(addNote)}
-                >
-                    Add row
-                </Button>
-            </Stack>
+            <TableButtons
+                actions={[{ label: 'Add row', icon: <IconPlus />, onClick: () => pharmacy.changeBoard(addNote) }]}
+            />
         </Box>
     );
 }
