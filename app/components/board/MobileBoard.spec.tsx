@@ -2,6 +2,7 @@ import { screen, waitForElementToBeRemoved, within } from '@testing-library/reac
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { assignTechnician, setIc3Amount } from '@/lib/board';
 import type { Pharmacy } from '@/state/pharmacy';
+import { createMemoryStorage } from '@/state/storage';
 import { showOnMobile } from '@/testing/mobileScreen';
 import { addSampleTechnicians, renderApp, TODAY } from '@/testing/renderApp';
 
@@ -184,18 +185,33 @@ describe('MobileBoard', () => {
         await waitForElementToBeRemoved(calendar);
     });
 
-    it('goes between the tabs from the bar at the bottom, with Export only on the board and no Print', async () => {
+    it('goes between the tabs from the bar at the bottom', async () => {
         showOnMobile('portrait');
         const { user } = renderApp({ prepare: addSampleTechnicians });
         const tabs = within(screen.getByRole('navigation', { name: 'Zone Assignment' }));
-        expect(screen.getByRole('button', { name: 'Export' })).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Print' })).not.toBeInTheDocument();
 
         await user.click(tabs.getByRole('button', { name: 'Team Members' }));
         expect(screen.getByRole('table', { name: 'Pharmacy roster' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Edit Jane Doe' })).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Export' })).not.toBeInTheDocument();
     });
+
+    it.each(['portrait', 'landscape'] as const)(
+        'has Export on the board, Backup in the Settings and no Print (%s)',
+        async (mobileLayout) => {
+            showOnMobile(mobileLayout);
+            const { user } = renderApp();
+            const role = mobileLayout === 'portrait' ? 'button' : 'tab';
+            const listActions = () =>
+                ['Print', 'Export', 'Backup'].filter((name) => screen.queryByRole('button', { name }) !== null);
+            expect(listActions()).toEqual(['Export']);
+
+            await user.click(screen.getByRole(role, { name: 'Team Members' }));
+            expect(listActions()).toEqual([]);
+
+            await user.click(screen.getByRole(role, { name: 'Settings' }));
+            expect(listActions()).toEqual(['Backup']);
+        }
+    );
 
     it.each(['portrait', 'landscape'] as const)('has the footer in the Settings alone (%s)', async (mobileLayout) => {
         showOnMobile(mobileLayout);
@@ -215,5 +231,18 @@ describe('MobileBoard', () => {
         renderApp({ storage: null });
 
         expect(screen.getByRole('status')).toHaveTextContent('Not saved: storage is blocked');
+    });
+
+    it('says where the Backup button is when the browser refuses a change', async () => {
+        showOnMobile('portrait');
+        const storage = createMemoryStorage();
+        const { user } = renderApp({ storage });
+        vi.spyOn(storage, 'setItem').mockImplementation(() => {
+            throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+        });
+
+        await user.click(screen.getByRole('button', { name: 'Add time slot' }));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent('Open Settings and save a backup now');
     });
 });

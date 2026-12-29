@@ -39,6 +39,7 @@ export default function Page() {
     const [tab, setTab] = useState<PageNavigationProps['tab']>('board');
     const [isExporting, setIsExporting] = useState(false);
     const mobileLayout = useMobileLayout();
+    const isMobileDevice = mobileLayout !== null;
 
     // Another tab of the browser saves to the same storage. Show what it saves here too, so neither tab overwrites the
     // other with an old board.
@@ -53,12 +54,14 @@ export default function Page() {
     // stays until it is closed.
     useEffect(() => {
         if (storageStatus === 'failed') {
+            // A phone has the Backup button in the Settings only.
+            const advice = isMobileDevice ? 'Open Settings and save a backup now' : 'Save a backup now';
             enqueueSnackbar(
-                'The browser could not save that change: its storage for this page is full. Save a backup now so nothing is lost.',
+                `The browser could not save that change: its storage for this page is full. ${advice} so nothing is lost.`,
                 { variant: 'error', persist: true }
             );
         }
-    }, [storageStatus, enqueueSnackbar]);
+    }, [storageStatus, isMobileDevice, enqueueSnackbar]);
 
     const navigation = <PageNavigation tab={tab} mobileLayout={mobileLayout} onChange={setTab} />;
     const gutters = mobileLayout ? MOBILE_GUTTERS : undefined;
@@ -87,11 +90,7 @@ export default function Page() {
                             : 8,
                 }}
             >
-                <TopBar
-                    contentWidth={CONTENT_WIDTH}
-                    isBoardShown={tab === 'board'}
-                    onExport={() => setIsExporting(true)}
-                >
+                <TopBar contentWidth={CONTENT_WIDTH} tab={tab} onExport={() => setIsExporting(true)}>
                     {mobileLayout === 'landscape' && navigation}
                 </TopBar>
                 <Container
