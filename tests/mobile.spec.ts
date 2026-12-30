@@ -29,6 +29,12 @@ async function measureCutOffDate(page: Page): Promise<number> {
     return page.evaluate<number>(`${date}.scrollWidth - ${date}.clientWidth`);
 }
 
+/** How many of the Settings tab's lists in a table have a choice that is cut off. */
+async function countCutOffLists(page: Page): Promise<number> {
+    const lists = "[...document.querySelectorAll('main table [role=combobox]')]";
+    return page.evaluate<number>(`${lists}.filter((list) => list.scrollWidth > list.clientWidth).length`);
+}
+
 for (const { name, viewport, cutZone } of MOBILE_PORTRAIT_SCREENS) {
     test.describe(name, () => {
         test.use({ viewport, isMobile: true, hasTouch: true });
@@ -83,6 +89,22 @@ for (const { name, viewport, cutZone } of MOBILE_PORTRAIT_SCREENS) {
             const heading = page.getByRole('columnheader', { name: cutZone });
             await expect(heading).toBeInViewport({ ratio: 0.1 });
             await expect(heading).not.toBeInViewport({ ratio: 0.9 });
+        });
+
+        test("shows every task's due time and who it goes to whole, each under its label", async ({ page }) => {
+            await openSite(page);
+            await page.getByRole('button', { name: 'Settings' }).tap();
+            const tasks = page.getByRole('table', { name: 'Task due times & assignments' });
+            for (const label of ['Due time', 'Assigned to']) {
+                await expect(tasks.locator('.MuiInputLabel-root', { hasText: label })).toHaveCount(8);
+            }
+
+            // The longest choice. "Split across technicians", the longest of who, is there by default.
+            const dueTime = tasks.getByRole('combobox', { name: 'PCP due time' });
+            await dueTime.tap();
+            await page.getByRole('option', { name: '30 minutes before closing' }).tap();
+            await expect(dueTime).toHaveText('30 minutes before closing');
+            expect(await countCutOffLists(page)).toBe(0);
         });
 
         test('has room for the longest board date', async ({ page }) => {

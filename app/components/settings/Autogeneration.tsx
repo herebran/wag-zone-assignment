@@ -9,8 +9,10 @@ import {
     Checkbox,
     Divider,
     FormControlLabel,
+    inputBaseClasses,
     MenuItem,
     Paper,
+    selectClasses,
     Stack,
     Table,
     TableBody,
@@ -21,6 +23,7 @@ import {
     TextField,
     Typography,
 } from '@mui/material';
+import type { SxProps, Theme } from '@mui/material/styles';
 import { useId, type ReactNode } from 'react';
 import SettingSwitch from '@/components/elements/SettingSwitch';
 import useMobileLayout from '@/hooks/useMobileLayout';
@@ -62,6 +65,22 @@ const ASSIGNEE_WIDTH = 250;
  * task's fields are one above the other.
  */
 const TASKS_MIN_WIDTH = 860;
+
+/** The tasks' names on an upright phone: room for "WCB/CMD", the longest word in them. The lists get the rest. */
+const NARROW_TASK_WIDTH = 82;
+
+/**
+ * A task's lists on an upright phone. A choice too long for one line goes on to a second, so none is cut off. The
+ * doubled `&&` outranks the padding Material UI gives a list.
+ */
+const NARROW_LIST = {
+    width: '100%',
+    [`&& .${selectClasses.select}.${inputBaseClasses.input}`]: {
+        pr: 3.25,
+        fontSize: '0.9375rem',
+        whiteSpace: 'normal',
+    },
+} satisfies SxProps<Theme>;
 
 /** The grey of the tasks' table head and of the lines under it, as the board's own tables have it. */
 const TASKS_SHADE = SHEET_COLORS.labelCell;
@@ -219,9 +238,9 @@ export default function Autogeneration() {
                                     }}
                                 >
                                     {/* Set widths, so a custom text opening in a row moves no other column. */}
-                                    <TableCell sx={{ width: isNarrow ? '32%' : '18%' }}>Task</TableCell>
-                                    <TableCell sx={{ width: isNarrow ? '68%' : '52%' }}>
-                                        {isNarrow ? 'Due time, assigned to' : 'Due time ("When")'}
+                                    <TableCell sx={{ width: isNarrow ? NARROW_TASK_WIDTH : '18%' }}>Task</TableCell>
+                                    <TableCell sx={{ width: isNarrow ? 'auto' : '52%' }}>
+                                        {isNarrow ? 'When and who' : 'Due time ("When")'}
                                     </TableCell>
                                     {!isNarrow && <TableCell sx={{ width: '30%' }}>Assigned to</TableCell>}
                                 </TableRow>
@@ -327,10 +346,15 @@ function TaskRow({ what, settings, assignee, closingTime, hasDelivery, onChange,
         <TextField
             select
             size='small'
+            label={isNarrow ? 'Assigned to' : undefined}
             value={assignee}
             onChange={(event) => assign(event.target.value)}
-            slotProps={{ htmlInput: { 'aria-label': `${what} assigned to` } }}
-            sx={{ width: isNarrow ? '100%' : ASSIGNEE_WIDTH }}
+            slotProps={{
+                // Without this the label is its name for screen readers, the same on every task.
+                select: { labelId: undefined },
+                htmlInput: { 'aria-label': `${what} assigned to` },
+            }}
+            sx={isNarrow ? NARROW_LIST : { width: ASSIGNEE_WIDTH }}
         >
             {TASK_ASSIGNEES.map((choice) => (
                 <MenuItem key={choice.value} value={choice.value}>
@@ -350,11 +374,15 @@ function TaskRow({ what, settings, assignee, closingTime, hasDelivery, onChange,
                     <TextField
                         select
                         size='small'
+                        label={isNarrow ? 'Due time' : undefined}
                         value={chosen}
                         disabled={isDisabled}
                         onChange={(event) => choose(event.target.value)}
-                        slotProps={{ htmlInput: { 'aria-label': `${what} due time` } }}
-                        sx={{ width: isNarrow ? '100%' : DUE_WIDTH }}
+                        slotProps={{
+                            select: { labelId: undefined },
+                            htmlInput: { 'aria-label': `${what} due time` },
+                        }}
+                        sx={isNarrow ? NARROW_LIST : { width: DUE_WIDTH }}
                     >
                         {isDeliveryOffered && <MenuItem value='delivery'>Delivery due time</MenuItem>}
                         {MINUTES_BEFORE_CLOSING.map((minutes) => (
