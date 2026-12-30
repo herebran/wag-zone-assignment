@@ -1,8 +1,9 @@
 import { screen, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBlankBoard, setIc3Amount } from '@/lib/board';
 import { readPdfText } from '@/lib/schedulePdf';
+import { showOnMobile } from '@/testing/mobileScreen';
 import { addSampleTechnicians, renderApp, TODAY } from '@/testing/renderApp';
 import { addTechnician, layOutSchedule, SAMPLE_CASHIER, SAMPLE_GROUPS } from '@/testing/sampleSchedule';
 
@@ -32,6 +33,7 @@ describe('ScheduleDialog', () => {
     beforeEach(() => {
         vi.mocked(readPdfText).mockReset().mockResolvedValue(layOutSchedule());
     });
+    afterEach(() => vi.restoreAllMocks());
 
     it('says which file it takes and where its settings are, before one is chosen', async () => {
         const { user } = renderApp();
@@ -135,6 +137,33 @@ describe('ScheduleDialog', () => {
         pharmacy.openBoard(SATURDAY);
         expect(pharmacy.getState().board.ic3Calls.F1.amount).toBe('20');
         expect(pharmacy.getState().board.timeSlots[0]).toMatchObject({ startTime: '09:00', endTime: '11:00' });
+    });
+
+    it('keeps two buttons at the bottom on an upright phone, and says Undo where a computer has Ctrl+Z', async () => {
+        showOnMobile('portrait');
+        const { pharmacy, user } = renderApp({
+            prepare: (preparedPharmacy) => preparedPharmacy.changeBoard((board) => setIc3Amount(board, 'F1', '20')),
+        });
+        await user.click(screen.getByRole('button', { name: 'More board actions' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Generate from schedule…' }));
+        const file = new File(['%PDF-1.4'], 'weekly-schedule.pdf', { type: 'application/pdf' });
+        await user.upload(screen.getByLabelText('Schedule file (PDF)'), file);
+        const dialog = await screen.findByRole('dialog', { name: 'Generate boards from an ESS schedule' });
+        await user.click(await within(dialog).findByRole('button', { name: 'Select all' }));
+
+        const buttons = within(dialog)
+            .getAllByRole('button')
+            .filter((button) => button.tagName === 'BUTTON');
+        expect(buttons.map((button) => button.textContent)).toEqual([
+            'Select another PDF…',
+            'Clear all',
+            'Cancel',
+            'Generate 6 boards',
+        ]);
+        expect(dialog).toHaveTextContent('Only the open board can be brought back, with Undo.');
+
+        await user.click(within(dialog).getByRole('button', { name: 'Generate 6 boards' }));
+        expect(pharmacy.getState().savedBoardDates).toHaveLength(6);
     });
 
     it('generates only the days that stay ticked, and opens the first of them when the open day is not one', async () => {
