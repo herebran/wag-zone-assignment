@@ -241,3 +241,25 @@ for (const { name, viewport } of [
         });
     });
 }
+
+test.describe("an iPhone's browser", () => {
+    test.use({ viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true });
+
+    test('says how to keep the boards until it is closed, and has an icon for the Home Screen', async ({ page }) => {
+        await page.addInitScript("Object.defineProperty(navigator, 'standalone', { value: false })");
+        await openSite(page);
+        const notice = page.getByRole('alert').filter({ hasText: 'Add to Home Screen' });
+        await expect(notice).toBeInViewport({ ratio: 1 });
+        expect(await measureSidewaysScroll(page)).toBe(0);
+
+        await notice.getByRole('button', { name: 'Close' }).tap();
+        await expect(notice).toHaveCount(0);
+        await page.reload();
+        await expect(page.getByRole('table', { name: 'Zone assignments by time slot' })).toBeVisible();
+        await expect(notice).toHaveCount(0);
+
+        const icon = await page.locator('link[rel="apple-touch-icon"]').getAttribute('href');
+        const response = await page.request.get(icon ?? '');
+        expect(response.headers()['content-type']).toBe('image/png');
+    });
+});

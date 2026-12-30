@@ -5,6 +5,7 @@
 import { Paper, Stack, Tab, Tabs } from '@mui/material';
 import { useState } from 'react';
 import BoardToolbar from '@/components/board/BoardToolbar';
+import HomeScreenNotice from '@/components/board/HomeScreenNotice';
 import Ic3Calls from '@/components/board/Ic3Calls';
 import MobileZoneTable from '@/components/board/MobileZoneTable';
 import Notes from '@/components/board/Notes';
@@ -37,6 +38,7 @@ export default function MobileBoard({ mobileLayout }: MobileBoardProps) {
     return (
         // A little more room under the top bar than between the rows.
         <Stack spacing={1} sx={{ flexGrow: 1, pt: 0.75 }}>
+            <HomeScreenNotice />
             <Stack direction={isLandscape ? 'row' : 'column'} spacing={1}>
                 <BoardToolbar />
                 {(hasMetrics || settings.hasNotes) && (

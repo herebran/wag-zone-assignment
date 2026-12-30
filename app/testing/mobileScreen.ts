@@ -44,3 +44,14 @@ export function showOnMobile(mobileLayout: MobileLayout): void {
         createMediaQueryList(query, query.split(' and ').every(isMet))
     );
 }
+
+/**
+ * Makes the app think an iPhone has it open, from the Home Screen or in the browser. Returns what undoes it.
+ */
+export function openOnIphone(isFromHomeScreen: boolean): () => void {
+    Object.defineProperty(navigator, 'standalone', { configurable: true, value: isFromHomeScreen });
+
+    return () => {
+        Reflect.deleteProperty(navigator, 'standalone');
+    };
+}

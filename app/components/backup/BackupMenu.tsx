@@ -27,8 +27,12 @@ export default function BackupMenu() {
         menu.close();
 
         const fileName = nameBackupFile(toIsoDate(pharmacy.now()));
-        downloadText(fileName, JSON.stringify(pharmacy.createBackup(), null, 2), 'application/json');
-        enqueueSnackbar(`Backup saved as ${fileName}`);
+        const text = JSON.stringify(pharmacy.createBackup(), null, 2);
+        void downloadText(fileName, text, 'application/json').then((isSaved) => {
+            if (isSaved) {
+                enqueueSnackbar(`Backup saved as ${fileName}`);
+            }
+        });
     };
 
     const chooseFile = () => {

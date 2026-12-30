@@ -10,6 +10,9 @@ const KEY_PREFIX = 'zoneAssignment.';
 export const ROSTER_KEY = `${KEY_PREFIX}roster`;
 export const SETTINGS_KEY = `${KEY_PREFIX}settings`;
 
+/** Set once the notice about an iPhone's Home Screen is closed. It is about this browser, so no backup has it. */
+export const NOTICE_CLOSED_KEY = `${KEY_PREFIX}homeScreenNoticeClosed`;
+
 const BOARD_KEY_PREFIX = `${KEY_PREFIX}board.`;
 
 /**
