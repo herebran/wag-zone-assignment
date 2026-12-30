@@ -80,6 +80,7 @@ export default function Settings() {
                     title='Board generation'
                     description='Choose how "Generate from schedule" builds new boards. Changes only affect future boards.'
                     action={<ResetAutogenerationButton />}
+                    hasWideAction
                 >
                     <Autogeneration />
                 </SectionCard>

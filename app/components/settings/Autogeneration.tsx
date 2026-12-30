@@ -26,6 +26,7 @@ import {
 import type { SxProps, Theme } from '@mui/material/styles';
 import { useId, type ReactNode } from 'react';
 import SettingSwitch from '@/components/elements/SettingSwitch';
+import { END_FIELD, START_FIELD, TIME_FIELDS_ROW } from '@/components/settings/timeFieldStyles';
 import useMobileLayout from '@/hooks/useMobileLayout';
 import usePharmacy from '@/hooks/usePharmacy';
 import usePharmacyState from '@/hooks/usePharmacyState';
@@ -477,7 +478,7 @@ function StretchFields({
     return (
         <Stack spacing={1.75}>
             <SettingSwitch name={name} description={description} isOn={isOn} onChange={onToggle} />
-            <Stack direction='row' spacing={2} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+            <Stack direction='row' spacing={2} useFlexGap sx={TIME_FIELDS_ROW}>
                 <TextField
                     select
                     size='small'
@@ -485,7 +486,7 @@ function StretchFields({
                     value={startTime}
                     disabled={!isOn}
                     onChange={(event) => moveStart(event.target.value)}
-                    sx={{ width: FIELD_WIDTH }}
+                    sx={[{ width: FIELD_WIDTH }, START_FIELD]}
                 >
                     {listChoices(times, startTime, (time) => time.minutes < MINUTES_PER_DAY).map((time) => (
                         <MenuItem key={time.value} value={time.value}>
@@ -500,7 +501,7 @@ function StretchFields({
                     value={endTime}
                     disabled={!isOn}
                     onChange={(event) => onChange(startTime, event.target.value)}
-                    sx={{ width: FIELD_WIDTH }}
+                    sx={[{ width: FIELD_WIDTH }, END_FIELD]}
                 >
                     {listChoices(times, endTime, (time) => time.minutes > startMinutes).map((time) => (
                         <MenuItem key={time.value} value={time.value}>

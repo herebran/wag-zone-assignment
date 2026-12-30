@@ -29,10 +29,10 @@ async function measureCutOffDate(page: Page): Promise<number> {
     return page.evaluate<number>(`${date}.scrollWidth - ${date}.clientWidth`);
 }
 
-/** How many of the Settings tab's lists in a table have a choice that is cut off. */
+/** How many of the page's lists have a choice or a label that is cut off. */
 async function countCutOffLists(page: Page): Promise<number> {
-    const lists = "[...document.querySelectorAll('main table [role=combobox]')]";
-    return page.evaluate<number>(`${lists}.filter((list) => list.scrollWidth > list.clientWidth).length`);
+    const texts = "[...document.querySelectorAll('main [role=combobox], main .MuiInputLabel-root')]";
+    return page.evaluate<number>(`${texts}.filter((text) => text.scrollWidth > text.clientWidth).length`);
 }
 
 for (const { name, viewport, cutZone } of MOBILE_PORTRAIT_SCREENS) {
@@ -105,6 +105,34 @@ for (const { name, viewport, cutZone } of MOBILE_PORTRAIT_SCREENS) {
             await page.getByRole('option', { name: '30 minutes before closing' }).tap();
             await expect(dueTime).toHaveText('30 minutes before closing');
             expect(await countCutOffLists(page)).toBe(0);
+        });
+
+        test('has each start and end time side by side, and the reset button under its text', async ({ page }) => {
+            await openSite(page);
+            await page.getByRole('button', { name: 'Settings' }).tap();
+
+            // The longest time, on two lines.
+            const closing = page.getByRole('combobox', { name: 'Pharmacy closes' });
+            await closing.tap();
+            await page.getByRole('option', { name: '12:00 AM (midnight)' }).tap();
+            await expect(closing).toHaveText('12:00 AM (midnight)');
+
+            for (const [startName, endName] of [
+                ['Pharmacy opens', 'Pharmacy closes'],
+                ['Closes at', 'Reopens at'],
+                ['Delivery tech shift start', 'Delivery due time'],
+            ]) {
+                const start = await page.getByRole('combobox', { name: startName }).boundingBox();
+                const end = await page.getByRole('combobox', { name: endName, exact: true }).boundingBox();
+                expect(end?.y).toBeCloseTo(start?.y ?? 0, 0);
+                expect(end?.x).toBeGreaterThan((start?.x ?? 0) + (start?.width ?? 0));
+            }
+            expect(await countCutOffLists(page)).toBe(0);
+            expect(await measureSidewaysScroll(page)).toBe(0);
+
+            const text = await page.getByText('Changes only affect future boards.').boundingBox();
+            const button = await page.getByRole('button', { name: 'Reset to defaults' }).boundingBox();
+            expect(button?.y).toBeGreaterThan((text?.y ?? 0) + (text?.height ?? 0));
         });
 
         test('has room for the longest board date', async ({ page }) => {
