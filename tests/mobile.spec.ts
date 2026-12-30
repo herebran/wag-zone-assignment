@@ -2,11 +2,11 @@ import { expect, test, type Page } from '@playwright/test';
 
 /**
  * The page's size in the browser of an iPhone 13 Pro, of a small Android phone, and of both on their side. What the
- * page looks like goes by the size, not by the device.
+ * page looks like goes by the size, not by the device. Upright, the cut zone is the last one in view, a part of it.
  */
 const MOBILE_PORTRAIT_SCREENS = [
-    { name: 'an iPhone 13 Pro', viewport: { width: 390, height: 664 } },
-    { name: 'a small Android phone', viewport: { width: 360, height: 640 } },
+    { name: 'an iPhone 13 Pro', viewport: { width: 390, height: 664 }, cutZone: 'Purple Zone' },
+    { name: 'a small Android phone', viewport: { width: 360, height: 640 }, cutZone: 'Fill 2' },
 ];
 const MOBILE_LANDSCAPE_SCREENS = [
     { name: 'an iPhone 13 Pro on its side', viewport: { width: 750, height: 342 } },
@@ -29,7 +29,7 @@ async function measureCutOffDate(page: Page): Promise<number> {
     return page.evaluate<number>(`${date}.scrollWidth - ${date}.clientWidth`);
 }
 
-for (const { name, viewport } of MOBILE_PORTRAIT_SCREENS) {
+for (const { name, viewport, cutZone } of MOBILE_PORTRAIT_SCREENS) {
     test.describe(name, () => {
         test.use({ viewport, isMobile: true, hasTouch: true });
 
@@ -75,6 +75,14 @@ for (const { name, viewport } of MOBILE_PORTRAIT_SCREENS) {
             expect(await measureSidewaysScroll(page)).toBe(0);
 
             expect(pageErrors).toEqual([]);
+        });
+
+        test('shows a part of the next zone, as a hint that there are more to the side', async ({ page }) => {
+            await openSite(page);
+
+            const heading = page.getByRole('columnheader', { name: cutZone });
+            await expect(heading).toBeInViewport({ ratio: 0.1 });
+            await expect(heading).not.toBeInViewport({ ratio: 0.9 });
         });
 
         test('has room for the longest board date', async ({ page }) => {

@@ -34,9 +34,16 @@ import { findZone, findZoneColor, listVisibleZoneGroups, TIME_SLOT_COLOR, type Z
 
 const TIME_WIDTH = 62;
 
-/** The narrowest a station gets: room for "Chris N.", or for most of a full name when the board writes those. */
+/** How wide a station is at least: room for "Chris N.", or for most of a full name when the board writes those. */
 const STATION_WIDTH = 68;
 const FULL_NAME_STATION_WIDTH = 104;
+
+/**
+ * Four stations of that width fit an iPhone's screen exactly, and nothing would show that there are more to the side. On
+ * a screen that wide they get a few pixels less, so that a part of the next one shows. A narrower screen cuts one anyway.
+ */
+const FOUR_STATIONS_SCREEN = '@media (min-width: 390px)';
+const STATIONS_IN_VIEW = 4.25;
 
 const PORTRAIT_ROWS = {
     // Firefox gives the height to spare to the rows with no height set. So the heading has one, which its text
@@ -98,6 +105,7 @@ export default function MobileZoneTable(props: MobileZoneTableProps) {
     const hasAbbreviations = settings.nameStyle === 'abbreviation';
     const isFitting = isLandscape && hasAbbreviations;
     const stationWidth = hasAbbreviations ? STATION_WIDTH : FULL_NAME_STATION_WIDTH;
+    const tableWidth = TIME_WIDTH + filter.zones.length * (stationWidth + 2);
 
     // Tapping the filter that is on would turn it off. Ignore that, so one is always on.
     const chooseFilter = (_event: unknown, chosenName: string | null) => {
@@ -153,9 +161,18 @@ export default function MobileZoneTable(props: MobileZoneTableProps) {
                             isFitting
                                 ? FROZEN_HEADINGS
                                 : {
-                                      minWidth: TIME_WIDTH + filter.zones.length * (stationWidth + 2),
+                                      minWidth: tableWidth,
                                       '& th:first-of-type, & td:first-of-type': FROZEN_COLUMN,
                                   },
+                            !isLandscape &&
+                                hasAbbreviations && {
+                                    [FOUR_STATIONS_SCREEN]: {
+                                        minWidth: `min(${tableWidth}px, ${fitStations(filter.zones.length)})`,
+
+                                        // The names keep the room they had.
+                                        [`& .${tableCellClasses.body}`]: { px: 0 },
+                                    },
+                                },
                         ]}
                     >
                         <TableHead>
@@ -199,6 +216,15 @@ export default function MobileZoneTable(props: MobileZoneTableProps) {
             </Paper>
         </>
     );
+}
+
+/**
+ * The width of a table that shows STATIONS_IN_VIEW of its stations at once, beside the times and the gaps around them.
+ */
+function fitStations(stationCount: number): string {
+    const timeRoom = `${TIME_WIDTH + 4}px`;
+
+    return `${timeRoom} + (100% - ${timeRoom}) * ${stationCount / STATIONS_IN_VIEW}`;
 }
 
 /**
