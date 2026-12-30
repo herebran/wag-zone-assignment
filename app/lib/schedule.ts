@@ -4,8 +4,10 @@
  * at the right. Its rows come in groups (Front End, Leadership, Technician, Pharmacist). Only the technicians are read.
  * Someone is in a group for one shift of its work, and their row there holds their whole week, cashier shifts too.
  *
- * A PDF holds no table, only pieces of text and where each one sits on its page (schedulePdf.ts reads those). So the
- * table is found by position: the seven dates at its top give the columns, and the hours at the right give the rows.
+ * A PDF holds no table, only pieces of text, ruled lines, and where each one sits on its page (schedulePdf.ts reads
+ * those). So the table is found by position: the lines ruled between its rows and columns give its cells. Browsers break
+ * a cell's text over lines in ways of their own, and Safari cuts a row in two where a page ends, but the lines are the
+ * same in all of them.
  */
 import { addDays, differenceInCalendarDays, format, isValid, parse } from 'date-fns';
 import { toIsoDate } from '@/lib/dates';
@@ -15,8 +17,6 @@ import { findTimeAt, MINUTES_PER_DAY, MINUTES_PER_HOUR } from '@/lib/times';
  * A piece of text on a page of a PDF. Positions are in points (1/72 inch) from the page's top left corner.
  */
 export interface PageText {
-    /** The page, counting from 0. */
-    pageIndex: number;
     text: string;
     left: number;
 
@@ -24,6 +24,20 @@ export interface PageText {
     baseline: number;
     width: number;
     fontSize: number;
+}
+
+export interface PdfPage {
+    texts: readonly PageText[];
+
+    /** Where the part of the page that holds the report starts and ends. The browser's own header and footer are outside. */
+    top: number;
+    bottom: number;
+
+    /** The lines ruled across the page, as distances down it. A line may be in here several times. */
+    rowLines: readonly number[];
+
+    /** The lines ruled down the page, as distances from its left edge. */
+    columnLines: readonly number[];
 }
 
 export interface ScheduledTechnician {
@@ -63,6 +77,9 @@ export interface WeeklySchedule {
 
     /** Everyone in the report's Technician table, in its order. */
     technicians: readonly ScheduledTechnician[];
+
+    /** True when the PDF ends partway through the Technician table, so that someone may be missing. */
+    isCutShort: boolean;
 }
 
 /**
@@ -73,7 +90,7 @@ export class ScheduleError extends Error {}
 const DAYS_PER_WEEK = 7;
 
 /** A day at the top of the table: "19 Nov (Thu)". */
-const DAY_LABEL = /(\d{1,2})\s+([A-Za-z]{3})\s+\(([A-Za-z]{3})\)/g;
+const DAY_LABEL = /^(\d{1,2})\s+([A-Za-z]{3})\s+\(([A-Za-z]{3})\)$/;
 
 /**
  * A shift, or the meal inside one: "08:45a - 05:00p (TK)", "01:45p - 02:15p (m)". The report breaks the line between
@@ -94,55 +111,42 @@ const PHARMACY_CODES: readonly string[] = ['TK', 'PC'];
 const HOURS = /^(\d{1,3}):(\d{2})$/;
 
 /** How another pharmacy's line starts under a shift: with that pharmacy's number, "04321S - ...". */
-const PHARMACY_NUMBER = /^\d{3,}/;
+const PHARMACY_NUMBER = /^\d{3,}/m;
 
 /** The group of rows that is read, as its heading reads without spaces or capitals. */
 const TECHNICIAN_HEADING = 'technician';
 
 /**
- * The sizes below are multiples of a text's font size, so they hold for a report printed larger or smaller.
- *
- * - Pieces of text stand on the same line when their baselines are this close.
- * - A gap wider than this between two pieces is a space.
- * - The lines of one name are less than this apart. Two rows' names are further apart.
- * - A name sits within this distance of the middle of its row.
- * - A line right under a shift (another pharmacy's name) is less than this below it.
+ * Pieces of text stand on the same line when their baselines are this close, and a gap wider than SPACE_WIDTH between
+ * two of them is a space. Both are multiples of the font size, so they hold for a report printed larger or smaller.
  */
 const SAME_LINE = 0.25;
 const SPACE_WIDTH = 0.15;
-const NAME_LINE_GAP = 1.75;
-const NAME_REACH = 1.2;
-const NEXT_LINE_GAP = 1.6;
 
-/** How far left of its date a day's column starts, as a share of the distance between two dates. */
-const COLUMN_MARGIN = 0.1;
+/** Ruled lines this close together, in points, are one line: two cells side by side each draw their own. */
+const SAME_RULED_LINE = 3;
 
 /** How many years back the week is looked for. The report gives its days without a year. */
 const YEARS_BACK = 10;
 
 /**
- * A line of text within one column: the pieces on one baseline, joined left to right.
+ * A line of text within one cell: the pieces on one baseline, joined left to right.
  */
 interface TextLine {
     text: string;
-    baseline: number;
-    width: number;
+
+    /** Where the line ends, from the page's left edge. */
+    right: number;
     fontSize: number;
 }
+
+/** A cell of the table: its lines, top to bottom. */
+type Cell = readonly TextLine[];
 
 interface DayLabel {
     dayOfMonth: string;
     month: string;
     weekday: string;
-}
-
-/**
- * The top of the table on a page: its seven dates, where each starts, and how far down the page they are.
- */
-interface Header {
-    labels: readonly DayLabel[];
-    dayLefts: readonly number[];
-    baseline: number;
 }
 
 /**
@@ -164,62 +168,41 @@ interface CellShift {
  * A row of the table: a person, or the heading of a group.
  */
 interface Row {
-    /** The middle of the row, as a distance down the page. */
-    middle: number;
-
     /** The row's hours as the report prints them: "38:45". */
     hours: string;
-    nameLines: TextLine[];
+    nameLines: Cell;
 
     /** The shifts in each of the seven days' cells. */
-    shiftsByDay: CellShift[][];
+    shiftsByDay: readonly CellShift[][];
 }
 
 /**
- * Reads the schedule from the report's text.
+ * Reads the schedule from the report's pages.
  *
  * @param today tells which year the week is in, which the report does not say
- * @throws ScheduleError when the text is not that report, or has no technicians in it
+ * @throws ScheduleError when the pages are not that report, or have no technicians in them
  */
-export function readWeeklySchedule(texts: readonly PageText[], today: Date): WeeklySchedule {
-    const pageCount = Math.max(-1, ...texts.map((text) => text.pageIndex)) + 1;
-    const rows: Row[] = [];
-    let labels: readonly DayLabel[] = [];
-    let dayLefts: readonly number[] | null = null;
-
-    for (let pageIndex = 0; pageIndex < pageCount; pageIndex++) {
-        const pageTexts = texts.filter((text) => text.pageIndex === pageIndex && text.text.trim() !== '');
-        const header = findHeader(pageTexts);
-        if (header && !dayLefts) {
-            labels = header.labels;
-        }
-
-        // A page with no dates at its top carries on the table of the page before, with the same columns.
-        dayLefts = header?.dayLefts ?? dayLefts;
-        if (dayLefts) {
-            const tableTop = header ? header.baseline : -Infinity;
-            const tableTexts = pageTexts.filter((text) => text.baseline > tableTop + text.fontSize * SAME_LINE);
-            rows.push(...readRows(tableTexts, dayLefts));
-        }
-    }
-
-    if (!dayLefts) {
+export function readWeeklySchedule(pages: readonly PdfPage[], today: Date): WeeklySchedule {
+    const { cellRows, isPastLastPage } = readCells(pages);
+    const header = findHeader(cellRows);
+    if (!header) {
         throw new ScheduleError(
             'That PDF is not a weekly schedule from Employee Self Service: the seven days of its table were not found.'
         );
     }
 
-    const dates = findWeekDates(labels, today);
-    const technicianRows = listTechnicianRows(rows);
+    const rows = cellRows.flatMap((cells) => readRow(cells, header.firstDayColumn) ?? []);
+    const dates = findWeekDates(header.labels, today);
+    const { technicianRows, isLastGroup } = listTechnicianRows(rows);
     if (technicianRows.length === 0) {
         throw new ScheduleError('That schedule has no technicians in it: its Technician table was not found.');
     }
 
-    const nameRoom = Math.max(...rows.flatMap((row) => row.nameLines.map((line) => line.width)));
+    const nameEdge = Math.max(...rows.flatMap((row) => row.nameLines.map((line) => line.right)));
     const technicians: ScheduledTechnician[] = [];
     const days = dates.map((date) => ({ date, shifts: [] as Shift[] }));
     for (const row of technicianRows) {
-        const names = readNames(joinNameLines(row.nameLines, nameRoom));
+        const names = readNames(joinNameLines(row.nameLines, nameEdge));
         if (names) {
             const technician = { ...names, hasMatchingHours: hasMatchingHours(row) };
             technicians.push(technician);
@@ -236,38 +219,69 @@ export function readWeeklySchedule(texts: readonly PageText[], today: Date): Wee
         }
     }
 
-    return { days, technicians };
+    return { days, technicians, isCutShort: isPastLastPage && isLastGroup };
 }
 
 /**
- * Finds the top of the table among a page's texts: the line that has the week's seven dates. Undefined when the page
- * has none.
+ * Reads the cells between the ruled lines: a list of rows, top to bottom, each with its cells from left to right.
+ *
+ * The pages are laid end to end first. Safari cuts the report wherever a page ends, in the middle of a row too, and the
+ * row's other half is at the top of the next page.
  */
-function findHeader(pageTexts: readonly PageText[]): Header | undefined {
-    for (const pieces of groupByLine(pageTexts)) {
-        // The line as one text, with where each of its pieces starts in it.
-        let lineText = '';
-        const pieceStarts: number[] = [];
-        pieces.forEach((piece, pieceIndex) => {
-            lineText += pieceIndex > 0 && isApart(pieces[pieceIndex - 1], piece) ? ' ' : '';
-            pieceStarts.push(lineText.length);
-            lineText += piece.text;
-        });
-
-        const labels: DayLabel[] = [];
-        const dayLefts: number[] = [];
-        for (const match of lineText.matchAll(DAY_LABEL)) {
-            const pieceIndex = pieceStarts.filter((pieceStart) => pieceStart <= match.index).length - 1;
-            const piece = pieces[pieceIndex];
-
-            // A date that starts partway into its piece of text starts that far along its width.
-            const share = (match.index - pieceStarts[pieceIndex]) / piece.text.length;
-            labels.push({ dayOfMonth: match[1], month: match[2], weekday: match[3] });
-            dayLefts.push(piece.left + piece.width * share);
+function readCells(pages: readonly PdfPage[]): { cellRows: Cell[][]; isPastLastPage: boolean } {
+    const texts: PageText[] = [];
+    const rowLines: number[] = [];
+    let pageTop = 0;
+    for (const page of pages) {
+        const distanceDown = pageTop - page.top;
+        for (const text of page.texts) {
+            if (text.baseline > page.top && text.baseline <= page.bottom) {
+                texts.push({ ...text, baseline: text.baseline + distanceDown });
+            }
         }
+        rowLines.push(...page.rowLines.map((line) => line + distanceDown));
+        pageTop += page.bottom - page.top;
+    }
+
+    const columns = pairLines(pages.flatMap((page) => page.columnLines));
+    const cellRows = pairLines(rowLines).map(([top, bottom]) => {
+        const rowTexts = texts.filter((text) => text.baseline > top && text.baseline <= bottom);
+
+        return columns.map(([left, right]) =>
+            listLines(rowTexts.filter((text) => text.left >= left && text.left < right))
+        );
+    });
+
+    return { cellRows, isPastLastPage: Math.max(...rowLines) > pageTop };
+}
+
+/**
+ * Each ruled line with the one after it: the two sides of every row, or of every column.
+ */
+function pairLines(ruledLines: readonly number[]): [number, number][] {
+    const lines: number[] = [];
+    for (const line of [...ruledLines].sort((a, b) => a - b)) {
+        if (lines.length === 0 || line - lines[lines.length - 1] > SAME_RULED_LINE) {
+            lines.push(line);
+        }
+    }
+
+    return lines.slice(1).map((line, lineIndex) => [lines[lineIndex], line]);
+}
+
+/**
+ * Finds the top of the table: the row that has the week's seven dates, and the column the first of them is in.
+ */
+function findHeader(cellRows: readonly Cell[][]): { labels: DayLabel[]; firstDayColumn: number } | undefined {
+    for (const cells of cellRows) {
+        const matches = cells.map((cell) => DAY_LABEL.exec(joinLines(cell, ' ')));
+        const firstDayColumn = matches.findIndex((match) => match !== null);
+        const labels = matches
+            .slice(firstDayColumn, firstDayColumn + DAYS_PER_WEEK)
+            .flatMap((match) => (match ? { dayOfMonth: match[1], month: match[2], weekday: match[3] } : []));
 
         if (labels.length === DAYS_PER_WEEK) {
-            return { labels, dayLefts, baseline: pieces[0].baseline };
+            return { labels, firstDayColumn };
         }
     }
 
@@ -275,48 +289,27 @@ function findHeader(pageTexts: readonly PageText[]): Header | undefined {
 }
 
 /**
- * Reads the table's rows on one page, top to bottom.
- *
- * @param dayLefts where each day's date starts at the top of the table
+ * Reads a row: its name before the seven days, and its hours after them. Undefined for a row without hours: the table's
+ * top, and the row of the pharmacy's opening hours.
  */
-function readRows(tableTexts: readonly PageText[], dayLefts: readonly number[]): Row[] {
-    const columnWidth = (dayLefts[DAYS_PER_WEEK - 1] - dayLefts[0]) / (DAYS_PER_WEEK - 1);
-    const margin = columnWidth * COLUMN_MARGIN;
+function readRow(cells: readonly Cell[], firstDayColumn: number): Row | undefined {
+    const nameLines = cells[firstDayColumn - 1] ?? [];
 
-    // A cell's text starts a little left of the date above it, so each column starts a margin before its date. The
-    // last edge is where the hours' column starts.
-    const dayEdges = [...dayLefts, dayLefts[DAYS_PER_WEEK - 1] + columnWidth].map((left) => left - margin);
-    const listColumnLines = (left: number, right: number) =>
-        listLines(tableTexts.filter((text) => text.left >= left && text.left < right));
-
-    // Every row has its hours in the last column, in the middle of the row.
-    const rows: Row[] = listColumnLines(dayEdges[DAYS_PER_WEEK], Infinity)
-        .filter((line) => HOURS.test(line.text))
-        .map((line) => ({
-            middle: line.baseline,
-            hours: line.text,
-            nameLines: [],
-            shiftsByDay: Array.from({ length: DAYS_PER_WEEK }, () => []),
-        }));
-    if (rows.length === 0) {
-        return [];
+    // The hours may be broken too, where the column is narrow: "220:1", "5".
+    const hours = joinLines(cells[firstDayColumn + DAYS_PER_WEEK] ?? [], '');
+    if (!HOURS.test(hours)) {
+        return undefined;
     }
 
-    for (const nameLines of groupNameLines(listColumnLines(-Infinity, dayEdges[0]))) {
-        const middle = (nameLines[0].baseline + nameLines[nameLines.length - 1].baseline) / 2;
-        const row = findNearestRow(rows, middle);
-        if (Math.abs(row.middle - middle) <= nameLines[0].fontSize * NAME_REACH) {
-            row.nameLines.push(...nameLines);
-        }
-    }
+    return {
+        hours,
+        nameLines,
+        shiftsByDay: cells.slice(firstDayColumn, firstDayColumn + DAYS_PER_WEEK).map(readShifts),
+    };
+}
 
-    for (let dayIndex = 0; dayIndex < DAYS_PER_WEEK; dayIndex++) {
-        for (const cell of readCells(listColumnLines(dayEdges[dayIndex], dayEdges[dayIndex + 1]))) {
-            findNearestRow(rows, cell.middle).shiftsByDay[dayIndex].push(cell.shift);
-        }
-    }
-
-    return rows;
+function joinLines(lines: Cell, separator: string): string {
+    return lines.map((line) => line.text).join(separator);
 }
 
 /**
@@ -345,10 +338,10 @@ function isApart(piece: PageText, nextPiece: PageText): boolean {
 }
 
 /**
- * The lines of a column, top to bottom.
+ * The lines of a cell, top to bottom.
  */
-function listLines(columnTexts: readonly PageText[]): TextLine[] {
-    return groupByLine(columnTexts).map((pieces) => {
+function listLines(cellTexts: readonly PageText[]): TextLine[] {
+    return groupByLine(cellTexts).map((pieces) => {
         const lastPiece = pieces[pieces.length - 1];
         const text = pieces
             .map(
@@ -359,60 +352,21 @@ function listLines(columnTexts: readonly PageText[]): TextLine[] {
 
         return {
             text: text.replace(/\s+/g, ' ').trim(),
-            baseline: pieces[0].baseline,
-            width: lastPiece.left + lastPiece.width - pieces[0].left,
+            right: lastPiece.left + lastPiece.width,
             fontSize: pieces[0].fontSize,
         };
     });
 }
 
 /**
- * Splits the names column into names: a name's lines follow each other closely, and the next row's name is further
- * down.
+ * Reads the shifts in one day's cell, top to bottom.
  */
-function groupNameLines(lines: readonly TextLine[]): TextLine[][] {
-    const names: TextLine[][] = [];
-    for (const line of lines) {
-        const name = names[names.length - 1];
-        const lineAbove = name?.[name.length - 1];
-        if (lineAbove && line.baseline - lineAbove.baseline <= line.fontSize * NAME_LINE_GAP) {
-            name.push(line);
-        } else {
-            names.push([line]);
-        }
-    }
-
-    return names;
-}
-
-function findNearestRow(rows: readonly Row[], middle: number): Row {
-    return rows.reduce((nearest, row) =>
-        Math.abs(row.middle - middle) < Math.abs(nearest.middle - middle) ? row : nearest
-    );
-}
-
-/**
- * Reads the shifts in one day's column, top to bottom. Each comes with the middle of its cell, which is the middle of
- * its row: the report centres every cell from top to bottom.
- */
-function readCells(lines: readonly TextLine[]): { shift: CellShift; middle: number }[] {
-    // The whole column as one text, so a shift is found however its line was broken.
-    const columnText = lines.map((line) => line.text).join('\n');
-    const lineEnds: number[] = [];
-    for (const line of lines) {
-        lineEnds.push((lineEnds[lineEnds.length - 1] ?? 0) + line.text.length + 1);
-    }
-    const findLineIndex = (position: number) => lineEnds.findIndex((lineEnd) => position < lineEnd);
-
-    const cells: { shift: CellShift; firstLine: number; lastLine: number }[] = [];
-    const timeLines = new Set<number>();
-    for (const match of columnText.matchAll(TIME_RANGE)) {
-        const firstLine = findLineIndex(match.index);
-        const lastLine = findLineIndex(match.index + match[0].length - 1);
-        for (let lineIndex = firstLine; lineIndex <= lastLine; lineIndex++) {
-            timeLines.add(lineIndex);
-        }
-
+function readShifts(cell: Cell): CellShift[] {
+    // The whole cell as one text, so a shift is found however its line was broken.
+    const cellText = joinLines(cell, '\n');
+    const matches = [...cellText.matchAll(TIME_RANGE)];
+    const shifts: CellShift[] = [];
+    matches.forEach((match, matchIndex) => {
         const [, startHour, startMinute, startHalf, endHour, endMinute, endHalf, code] = match;
         const startMinutes = toMinutes(startHour, startMinute, startHalf);
         const endMinutes = toMinutes(endHour, endMinute, endHalf);
@@ -420,42 +374,27 @@ function readCells(lines: readonly TextLine[]): { shift: CellShift; middle: numb
         // Times that end at or before their start run past midnight. The board has the shift until midnight.
         const isPastMidnight = endMinutes <= startMinutes;
         const lengthMinutes = endMinutes - startMinutes + (isPastMidnight ? MINUTES_PER_DAY : 0);
-        const cell = cells[cells.length - 1];
         if (code !== MEAL_CODE) {
-            const shift = {
+            shifts.push({
                 startTime: findTimeAt(startMinutes),
                 endTime: findTimeAt(isPastMidnight ? MINUTES_PER_DAY : endMinutes),
                 isElsewhere: false,
                 code: code.toUpperCase(),
                 paidMinutes: lengthMinutes,
-            };
-            cells.push({ shift, firstLine, lastLine });
-        } else if (cell) {
-            cell.shift.paidMinutes -= lengthMinutes;
-            cell.lastLine = lastLine;
+            });
         }
-    }
 
-    // A line that is not a time, among a shift's lines or right under them, says which pharmacy the shift is worked at.
-    cells.forEach((cell, cellIndex) => {
-        const nextCellLine = cells[cellIndex + 1]?.firstLine ?? lines.length;
-        for (let lineIndex = cell.firstLine + 1; lineIndex < nextCellLine; lineIndex++) {
-            const lineAbove = lines[lineIndex - 1];
-            const isFarBelow = lines[lineIndex].baseline - lineAbove.baseline > lineAbove.fontSize * NEXT_LINE_GAP;
-            if (lineIndex > cell.lastLine && isFarBelow) {
-                break;
-            }
-            if (!timeLines.has(lineIndex)) {
-                cell.shift.isElsewhere ||= PHARMACY_NUMBER.test(lines[lineIndex].text);
-                cell.lastLine = Math.max(cell.lastLine, lineIndex);
-            }
+        const shift = shifts[shifts.length - 1];
+        if (shift) {
+            shift.paidMinutes -= code === MEAL_CODE ? lengthMinutes : 0;
+
+            // The lines before the next times say which pharmacy the shift is worked at, when it is another one.
+            const linesUnder = cellText.slice(match.index + match[0].length, matches[matchIndex + 1]?.index);
+            shift.isElsewhere ||= PHARMACY_NUMBER.test(linesUnder);
         }
     });
 
-    return cells.map((cell) => ({
-        shift: cell.shift,
-        middle: (lines[cell.firstLine].baseline + lines[cell.lastLine].baseline) / 2,
-    }));
+    return shifts;
 }
 
 /**
@@ -470,14 +409,14 @@ function toMinutes(hour: string, minute: string, half: string): number {
 }
 
 /**
- * The rows under the Technician heading, down to the next heading. A person's name has a comma ("DOE, JANE"), and a
- * heading has none.
+ * The rows under the Technician heading, down to the next heading, and whether they are the last of the table. A
+ * person's name has a comma ("DOE, JANE"), and a heading has none.
  */
-function listTechnicianRows(rows: readonly Row[]): Row[] {
+function listTechnicianRows(rows: readonly Row[]): { technicianRows: Row[]; isLastGroup: boolean } {
     const technicianRows: Row[] = [];
     let isTechnicianGroup = false;
     for (const row of rows) {
-        const name = row.nameLines.map((line) => line.text).join('');
+        const name = joinLines(row.nameLines, '');
         const isPerson = name.includes(',');
         if (isPerson && isTechnicianGroup) {
             technicianRows.push(row);
@@ -487,7 +426,7 @@ function listTechnicianRows(rows: readonly Row[]): Row[] {
         }
     }
 
-    return technicianRows;
+    return { technicianRows, isLastGroup: isTechnicianGroup };
 }
 
 /**
@@ -505,15 +444,15 @@ function hasMatchingHours(row: Row): boolean {
  * in the middle of a word too ("HERNAN", "DEZ,"). A line that still had room for a letter, however wide, was not
  * broken for want of room: it was broken at a space ("DE LA", "CRUZ,").
  *
- * @param nameRoom the width of the column's widest line, which is about what fits
+ * @param nameEdge where the column's furthest line ends, which is about how far a line can go
  */
-function joinNameLines(nameLines: readonly TextLine[], nameRoom: number): string {
+function joinNameLines(nameLines: Cell, nameEdge: number): string {
     let name = '';
     nameLines.forEach((line, lineIndex) => {
         const lineAbove = nameLines[lineIndex - 1];
         if (lineAbove) {
             // No letter is wider than the font's size.
-            const hadRoom = lineAbove.width + line.fontSize <= nameRoom;
+            const hadRoom = lineAbove.right + line.fontSize <= nameEdge;
 
             // A name is also broken after its hyphen, where there is no space.
             name += hadRoom && !lineAbove.text.endsWith('-') ? ' ' : '';

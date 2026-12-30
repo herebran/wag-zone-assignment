@@ -1,12 +1,12 @@
 /**
  * A week's schedule for the tests, laid out the way Employee Self Service prints it: the same columns, every cell
  * centred on its row, long names broken over several lines, and the table carried over several pages. The result is
- * the text a PDF reader finds in such a report (lib/schedulePdf.ts). Everyone in it is made up.
+ * the text and the ruled lines a PDF reader finds in such a report (lib/schedulePdf.ts). Everyone in it is made up.
  *
  * The week is 2026-11-12 to 2026-11-18, which starts on the day the tests' clock is set to.
  */
 import { PDFDocument, StandardFonts, type PDFFont } from 'pdf-lib';
-import type { PageText } from '@/lib/schedule';
+import type { PageText, PdfPage } from '@/lib/schedule';
 
 /**
  * A shift in a day's cell, as the report writes it.
@@ -226,20 +226,72 @@ export function addTechnician(person: SamplePerson): SampleGroup[] {
     );
 }
 
-/** The page, in points: a letter page on its side, with the table starting lower on the first page. */
-const PAGE_BOTTOM = 594;
-const FIRST_PAGE_TOP = 126;
-const NEXT_PAGE_TOP = 18;
+/**
+ * How a browser puts the report on paper, in points.
+ */
+export interface SamplePaper {
+    /** Where the part of a page that holds the report starts and ends. */
+    top: number;
+    bottom: number;
 
-/** The table's columns. A cell's text starts a little left of the date above it. */
-const NAME_LEFT = 23;
-const FIRST_DAY_LEFT = 83.9;
-const DAY_WIDTH = 91.4;
+    /** Where the table starts on the first page, from the top of that part. */
+    tableTop: number;
+
+    /** The lines on both sides of every column: the names, the seven days and the hours. */
+    columnLines: readonly number[];
+
+    /** Whether a row that does not fit the page is cut in two. Otherwise it starts the next page. */
+    isCuttingRows: boolean;
+
+    /** What the browser adds to every page, outside the report. */
+    margins: readonly PageText[];
+}
+
+/** A letter page on its side, as Firefox prints it on a computer. */
+const COMPUTER_PAPER: SamplePaper = {
+    top: 15,
+    bottom: 597,
+    tableTop: 74.5,
+    columnLines: listColumnLines(14.8, 60.9, 91.4),
+    isCuttingRows: false,
+    margins: [],
+};
+
+/** An upright page, as Safari prints it on an iPhone: narrow columns, and rows cut wherever the page ends. */
+export const IPHONE_PAPER: SamplePaper = {
+    top: 35.7,
+    bottom: 620.8,
+    tableTop: 74.5,
+    columnLines: listColumnLines(37.8, 37.3, 56.4),
+    isCuttingRows: true,
+    margins: [
+        { text: 'https://example.com/schedule', left: 35.7, baseline: 662.5, width: 90, fontSize: 6.25 },
+        { text: '11/12/26, 5:03 PM', left: 453.6, baseline: 662.5, width: 54, fontSize: 6.25 },
+        { text: 'Page 1 of 3', left: 474.1, baseline: 669.9, width: 33, fontSize: 6.25 },
+    ],
+};
+
+/** The names and the hours have columns of the same width, and so have the seven days. */
+function listColumnLines(left: number, nameWidth: number, dayWidth: number): number[] {
+    const firstDay = left + nameWidth;
+    const days = Array.from({ length: 8 }, (_day, dayIndex) => firstDay + dayIndex * dayWidth);
+
+    return [left, ...days, days[7] + nameWidth];
+}
+
+/** How far right of its column's line a text starts. A shift starts a little left of the date above it. */
+const COLUMN_INSET = 8.2;
+const HOURS_INSET = 3.5;
 const CELL_INSET = 4.5;
-const HOURS_LEFT = 719;
 
-/** The widest a line of the names column can be. A name that is wider is broken. */
-const NAME_ROOM = 49.9;
+/** What a column is wider than its widest line by. A text that is wider is broken. */
+const COLUMN_PADDING = 11;
+
+/** A day's column narrower than this has a shift's start and end on two lines. */
+const NARROW_DAY = 80;
+
+/** How far below the top of a page the next row starts, when the page before had no room for it. */
+const NEXT_PAGE_INSET = 3;
 
 /** The text sizes and the distances from one line to the next. */
 const FONT_SIZE = 10.5;
@@ -268,42 +320,59 @@ interface CellLine {
 }
 
 /**
- * Lays a schedule out as the report does, and returns the text on its pages.
+ * Lays a schedule out as the report does, and returns its pages.
  */
 export function layOutSchedule(
     groups: readonly SampleGroup[] = SAMPLE_GROUPS,
-    dayLabels: readonly string[] = SAMPLE_DAY_LABELS
-): PageText[] {
-    const texts: PageText[] = [];
-    let pageIndex = 0;
-    let top = FIRST_PAGE_TOP;
+    dayLabels: readonly string[] = SAMPLE_DAY_LABELS,
+    paper: SamplePaper = COMPUTER_PAPER
+): PdfPage[] {
+    const { columnLines } = paper;
+    const pageHeight = paper.bottom - paper.top;
+    const measureRoom = (column: number) => columnLines[column + 1] - columnLines[column] - COLUMN_PADDING;
+    const nameRoom = measureRoom(0);
+    const dayRoom = measureRoom(1);
+    const hoursRoom = measureRoom(8);
+    const isNarrow = columnLines[2] - columnLines[1] < NARROW_DAY;
 
-    const write = (line: CellLine, left: number, baseline: number) => {
+    // Places are measured down from the top of the first page, as if the pages were one long one.
+    const pages: { texts: PageText[]; rowLines: number[]; columnLines: number[] }[] = [];
+    const openPage = (down: number) => {
+        const pageIndex = Math.floor(down / pageHeight);
+        while (pages.length <= pageIndex) {
+            pages.push({ texts: [...paper.margins], rowLines: [], columnLines: [] });
+        }
+
+        return { page: pages[pageIndex], pageIndex, pageDown: paper.top - pageIndex * pageHeight };
+    };
+
+    const write = (line: CellLine, left: number, down: number) => {
+        const { page, pageDown } = openPage(down);
         for (const piece of line.pieces) {
-            texts.push({
-                pageIndex,
+            page.texts.push({
                 text: piece.text,
                 left: left + piece.right,
-                baseline,
+                baseline: down + pageDown,
                 width: line.font.widthOfTextAtSize(piece.text, line.fontSize),
                 fontSize: line.fontSize,
             });
         }
     };
 
+    let top = paper.tableTop;
+
     /**
-     * Writes a row: its name, its seven cells and its hours, each centred on the row. A row that does not fit the page
-     * starts the next one.
+     * Writes a row: its name, its seven cells and its hours, each centred on the row, and the lines around it.
      *
      * @param nameDrop how far below the middle of its cell the name's block ends: a person's name has an empty line
      *   under it
      */
     const writeRow = (nameLines: CellLine[], nameDrop: number, cells: CellLine[][], hours: CellLine[]) => {
-        const nameHeight = (nameLines.length - 1) * LINE_HEIGHT + nameDrop;
-        const height = Math.max(nameHeight, ...cells.map(measureHeight)) + ROW_PADDING;
-        if (top + height > PAGE_BOTTOM) {
-            pageIndex += 1;
-            top = NEXT_PAGE_TOP;
+        const nameHeight = Math.max(0, nameLines.length - 1) * LINE_HEIGHT + nameDrop;
+        const height = Math.max(nameHeight, ...[...cells, hours].map(measureHeight)) + ROW_PADDING;
+        const { pageIndex } = openPage(top);
+        if (!paper.isCuttingRows && top + height > (pageIndex + 1) * pageHeight - NEXT_PAGE_INSET) {
+            top = (pageIndex + 1) * pageHeight + NEXT_PAGE_INSET;
         }
 
         const middle = top + height / 2;
@@ -312,59 +381,74 @@ export function layOutSchedule(
                 write(line, left, middle - cellHeight / 2 + line.down);
             }
         };
-        writeCell(nameLines, NAME_LEFT, nameHeight);
-        cells.forEach((lines, dayIndex) => writeCell(lines, FIRST_DAY_LEFT + dayIndex * DAY_WIDTH));
-        writeCell(hours, HOURS_LEFT);
-        top += height;
+        writeCell(nameLines, columnLines[0] + COLUMN_INSET, nameHeight);
+        cells.forEach((lines, dayIndex) => writeCell(lines, columnLines[dayIndex + 1] + COLUMN_INSET));
+        writeCell(hours, columnLines[8] + HOURS_INSET);
+
+        // A row that is cut has all its lines drawn on both pages, past the end of the first and above the second.
+        const bottom = top + height;
+        for (const down of new Set([top, bottom])) {
+            const { page, pageDown } = openPage(down);
+            page.rowLines.push(top + pageDown, bottom + pageDown);
+            page.columnLines.push(...columnLines);
+        }
+        top = bottom;
     };
 
     // The top of the first page: the report's title, the week, and the table's heading with its seven dates.
-    write(createLine('Employee Self Service', REGULAR, 12), 145.8, 43.3);
-    write(createLine(`${dayLabels[0]} - ${dayLabels[6]}`, BOLD, SMALL_FONT_SIZE), 18.75, 73.4);
-    dayLabels.forEach((label, dayIndex) =>
-        write(createLine(label, BOLD), FIRST_DAY_LEFT + dayIndex * DAY_WIDTH, 107.75)
+    write(createLine('Employee Self Service', REGULAR, 12), 145.8, 28.3);
+    write(createLine(`${dayLabels[0]} - ${dayLabels[6]}`, BOLD, SMALL_FONT_SIZE), columnLines[0] + 4, 58.4);
+    writeRow(
+        [],
+        0,
+        dayLabels.map((label) => stackLines(breakText(label, BOLD, dayRoom), BOLD)),
+        stackLines(['Total', 'Hours'], BOLD)
     );
-    write(createLine('Total', BOLD), HOURS_LEFT, 100.25);
-    write(createLine('Hours', BOLD), HOURS_LEFT, 115.25);
+
+    const layOutHours = (minutes: number, fontSize = FONT_SIZE) =>
+        stackLines(breakText(formatHours(minutes), REGULAR, hoursRoom, fontSize), REGULAR, fontSize);
 
     // The two rows above the groups: everyone's hours for each day, then the hours the place is open.
     const everyone = groups.flatMap((group) => group.people);
     writeRow(
-        stackLines(['Total', 'Scheduled'], REGULAR),
+        stackLines(breakText('Total Scheduled', REGULAR, nameRoom), REGULAR),
         0,
         dayLabels.map((_label, dayIndex) => [createLine(formatHours(sumDay(everyone, dayIndex)), REGULAR)]),
-        [createLine(formatHours(sum(everyone.map(sumPerson))), REGULAR)]
+        layOutHours(sum(everyone.map(sumPerson)))
     );
     writeRow(
-        stackLines(['Opening', 'Hours'], REGULAR),
+        stackLines(breakText('Opening Hours', REGULAR, nameRoom), REGULAR),
         0,
-        dayLabels.map(() => [createLine('07:00a - 11:00p', REGULAR)]),
+        dayLabels.map(() => stackLines(isNarrow ? ['07:00a -', '11:00p'] : ['07:00a - 11:00p'], REGULAR)),
         []
     );
 
     for (const group of groups) {
         writeRow(
-            stackLines(breakName(group.heading, BOLD), BOLD),
+            stackLines(breakText(group.heading, BOLD, nameRoom), BOLD),
             0,
             dayLabels.map((_label, dayIndex) => [createLine(formatHours(sumDay(group.people, dayIndex)), REGULAR)]),
-            [createLine(formatHours(sum(group.people.map(sumPerson))), REGULAR, 9)]
+            layOutHours(sum(group.people.map(sumPerson)), 9)
         );
         for (const person of group.people) {
-            writeRow(stackLines(breakName(person.name, REGULAR), REGULAR), LINE_HEIGHT, person.cells.map(layOutCell), [
-                createLine(person.hours ?? formatHours(sumPerson(person)), REGULAR),
-            ]);
+            writeRow(
+                stackLines(breakText(person.name, REGULAR, nameRoom), REGULAR),
+                LINE_HEIGHT,
+                person.cells.map((cell) => layOutCell(cell, isNarrow ? dayRoom : null)),
+                person.hours ? [createLine(person.hours, REGULAR)] : layOutHours(sumPerson(person))
+            );
         }
     }
 
-    return texts;
+    return pages.map((page) => ({ ...page, top: paper.top, bottom: paper.bottom }));
 }
 
 function createLine(text: string, font: PDFFont, fontSize = FONT_SIZE, down = 0): CellLine {
     return { down, fontSize, font, pieces: [{ text, right: 0 }] };
 }
 
-function stackLines(lines: readonly string[], font: PDFFont): CellLine[] {
-    return lines.map((text, lineIndex) => createLine(text, font, FONT_SIZE, lineIndex * LINE_HEIGHT));
+function stackLines(lines: readonly string[], font: PDFFont, fontSize = FONT_SIZE): CellLine[] {
+    return lines.map((text, lineIndex) => createLine(text, font, fontSize, lineIndex * LINE_HEIGHT));
 }
 
 function measureHeight(lines: readonly CellLine[]): number {
@@ -373,9 +457,11 @@ function measureHeight(lines: readonly CellLine[]): number {
 
 /**
  * A day's cell as the report lays it out: the shift's times with its letters under them, then the other pharmacy's
- * lines, smaller, then the meal's times over two lines. The cell's text is a little left of the date above it.
+ * lines, smaller, then the meal's times. The cell's text is a little left of the date above it.
+ *
+ * @param narrowRoom how wide a line can be, in a column too narrow for a shift's times. Null in a wider one.
  */
-function layOutCell(cell: SampleCell): CellLine[] {
+function layOutCell(cell: SampleCell, narrowRoom: number | null): CellLine[] {
     if (cell === null) {
         return [];
     }
@@ -383,47 +469,72 @@ function layOutCell(cell: SampleCell): CellLine[] {
         return [{ down: 0, fontSize: SMALL_FONT_SIZE, font: REGULAR, pieces: [{ text: 'Day Off', right: 11.3 }] }];
     }
 
+    const lines: CellLine[] = [];
+    const addLine = (down: number, fontSize: number, pieces: readonly (readonly [text: string, right: number])[]) =>
+        lines.push({
+            down: measureHeight(lines) + down,
+            fontSize,
+            font: BOLD,
+            pieces: pieces.map(([text, right]) => ({ text, right: right - CELL_INSET })),
+        });
+
     const [start, end] = cell.times.split(' - ');
-    const placePieces = (texts: readonly string[], rights: readonly number[]) =>
-        texts.map((text, index) => ({ text, right: rights[index] - CELL_INSET }));
-    const lines: CellLine[] = [
-        { down: 0, fontSize: FONT_SIZE, font: BOLD, pieces: placePieces([start, '-', end], [0, 35.6, 42]) },
-        { down: LINE_HEIGHT, fontSize: FONT_SIZE, font: BOLD, pieces: placePieces([`(${cell.code})`], [0]) },
-    ];
-    let down = LINE_HEIGHT;
+    if (narrowRoom === null) {
+        addLine(0, FONT_SIZE, [
+            [start, 0],
+            ['-', 35.6],
+            [end, 42],
+        ]);
+    } else {
+        addLine(0, FONT_SIZE, [[`${start} -`, 0]]);
+        addLine(LINE_HEIGHT, FONT_SIZE, [[end, 0]]);
+    }
+    addLine(LINE_HEIGHT, FONT_SIZE, [[`(${cell.code})`, 0]]);
 
-    (cell.pharmacy ?? []).forEach((text, lineIndex) => {
-        down += lineIndex === 0 ? PHARMACY_GAP : PHARMACY_LINE_HEIGHT;
-
+    const pharmacy = cell.pharmacy ?? [];
+    const pharmacyLines =
+        narrowRoom === null || pharmacy.length === 0
+            ? pharmacy
+            : breakText(pharmacy.join(' '), BOLD, narrowRoom, SMALL_FONT_SIZE);
+    pharmacyLines.forEach((text, lineIndex) => {
         // The first line starts after a small picture of a house.
-        const right = lineIndex === 0 ? 13.5 : 0;
-        lines.push({ down, fontSize: SMALL_FONT_SIZE, font: BOLD, pieces: placePieces([text], [right]) });
+        const isFirst = lineIndex === 0;
+        addLine(isFirst ? PHARMACY_GAP : PHARMACY_LINE_HEIGHT, SMALL_FONT_SIZE, [[text, isFirst ? 13.5 : 0]]);
     });
 
     if (cell.meal) {
         const [mealStart, mealEnd] = cell.meal.split(' - ');
-        const mealDown = down + MEAL_GAP;
-        down = mealDown + LINE_HEIGHT;
-        lines.push(
-            { down: mealDown, fontSize: FONT_SIZE, font: BOLD, pieces: placePieces([mealStart, '-'], [0, 42]) },
-            { down, fontSize: FONT_SIZE, font: BOLD, pieces: placePieces([mealEnd, '(m)'], [0, 39.1]) }
-        );
+        addLine(MEAL_GAP, FONT_SIZE, [
+            [mealStart, 0],
+            ['-', 42],
+        ]);
+        if (narrowRoom === null) {
+            addLine(LINE_HEIGHT, FONT_SIZE, [
+                [mealEnd, 0],
+                ['(m)', 39.1],
+            ]);
+        } else {
+            addLine(LINE_HEIGHT, FONT_SIZE, [[mealEnd, 0]]);
+            addLine(LINE_HEIGHT, FONT_SIZE, [['(m)', 0]]);
+        }
     }
 
     return lines;
 }
 
 /**
- * Breaks a name into the lines the narrow names column gives it, as a browser does: at a space or after a hyphen
- * where it can, and in the middle of a word that is too wide for a line by itself.
+ * Breaks a text into the lines a narrow column gives it, as a browser does: at a space or after a hyphen where it can,
+ * and in the middle of a word that is too wide for a line by itself.
+ *
+ * @param room the widest a line can be
  */
-function breakName(name: string, font: PDFFont): string[] {
-    const fits = (text: string) => font.widthOfTextAtSize(text, FONT_SIZE) <= NAME_ROOM;
+function breakText(text: string, font: PDFFont, room: number, fontSize = FONT_SIZE): string[] {
+    const fits = (part: string) => font.widthOfTextAtSize(part, fontSize) <= room;
     const lines: string[] = [];
     let line = '';
 
     // Words, each keeping the hyphen it ends with. A space between two words is put back when they share a line.
-    for (let word of name.split(/ |(?<=-)/)) {
+    for (let word of text.split(/ |(?<=-)/)) {
         const isAfterHyphen = line.endsWith('-');
         const joined = line === '' || isAfterHyphen ? line + word : `${line} ${word}`;
         if (fits(joined)) {

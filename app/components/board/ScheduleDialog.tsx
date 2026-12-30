@@ -133,9 +133,9 @@ export default function ScheduleDialog({ onClose }: ScheduleDialogProps) {
  * Reads the week's schedule from a PDF file. What reads a PDF is large, so it is only loaded now.
  */
 async function readSchedule(file: File, today: Date): Promise<WeeklySchedule> {
-    const { readPdfText } = await import('@/lib/schedulePdf');
+    const { readPdfPages } = await import('@/lib/schedulePdf');
 
-    return readWeeklySchedule(await readPdfText(await file.arrayBuffer()), today);
+    return readWeeklySchedule(await readPdfPages(await file.arrayBuffer()), today);
 }
 
 /**
@@ -315,6 +315,12 @@ function ScheduleChoice({ schedule, onChooseFile, onClose }: ScheduleChoiceProps
                                 )
                             )}
                             .
+                        </Alert>
+                    )}
+                    {schedule.isCutShort && (
+                        <Alert severity='warning'>
+                            This PDF ends partway through the technicians, so some may be missing. On an iPhone, print
+                            the schedule again with the page upright.
                         </Alert>
                     )}
                     {misread.length > 0 && (

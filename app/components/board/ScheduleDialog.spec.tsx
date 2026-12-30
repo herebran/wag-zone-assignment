@@ -2,13 +2,13 @@ import { screen, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBlankBoard, setIc3Amount } from '@/lib/board';
-import { readPdfText } from '@/lib/schedulePdf';
+import { readPdfPages } from '@/lib/schedulePdf';
 import { showOnMobile } from '@/testing/mobileScreen';
 import { addSampleTechnicians, renderApp, TODAY } from '@/testing/renderApp';
-import { addTechnician, layOutSchedule, SAMPLE_CASHIER, SAMPLE_GROUPS } from '@/testing/sampleSchedule';
+import { addTechnician, IPHONE_PAPER, layOutSchedule, SAMPLE_CASHIER, SAMPLE_GROUPS } from '@/testing/sampleSchedule';
 
-// pdf.js reads a PDF in a worker, which the tests' page has none of. The tests give the text it would have read.
-vi.mock('@/lib/schedulePdf', () => ({ readPdfText: vi.fn() }));
+// pdf.js reads a PDF in a worker, which the tests' page has none of. The tests give the pages it would have read.
+vi.mock('@/lib/schedulePdf', () => ({ readPdfPages: vi.fn() }));
 
 const SATURDAY = '2026-11-14';
 
@@ -31,7 +31,7 @@ function getDay(dialog: HTMLElement, name: RegExp): HTMLElement {
 
 describe('ScheduleDialog', () => {
     beforeEach(() => {
-        vi.mocked(readPdfText).mockReset().mockResolvedValue(layOutSchedule());
+        vi.mocked(readPdfPages).mockReset().mockResolvedValue(layOutSchedule());
     });
     afterEach(() => vi.restoreAllMocks());
 
@@ -227,7 +227,7 @@ describe('ScheduleDialog', () => {
     });
 
     it("keeps each day within the pharmacy's opening hours, and says who works another job", async () => {
-        vi.mocked(readPdfText).mockResolvedValue(layOutSchedule(addTechnician(SAMPLE_CASHIER)));
+        vi.mocked(readPdfPages).mockResolvedValue(layOutSchedule(addTechnician(SAMPLE_CASHIER)));
         const { user } = renderApp({
             prepare: (pharmacy) => pharmacy.updateSettings({ openTime: '10:00', closeTime: '20:00' }),
         });
@@ -247,15 +247,24 @@ describe('ScheduleDialog', () => {
                 person.name === 'DOE, JANE' ? { ...person, hours: '40:00' } : person
             ),
         }));
-        vi.mocked(readPdfText).mockResolvedValue(layOutSchedule(groups));
+        vi.mocked(readPdfPages).mockResolvedValue(layOutSchedule(groups));
         const { user } = renderApp({ prepare: addSampleTechnicians });
         const dialog = await chooseSchedule(user);
 
         expect(await within(dialog).findByText(/The shifts read for Jane Doe do not add up/)).toBeInTheDocument();
     });
 
+    it('warns of a PDF that ends partway through the technicians', async () => {
+        const pages = layOutSchedule(SAMPLE_GROUPS, undefined, IPHONE_PAPER);
+        vi.mocked(readPdfPages).mockResolvedValue(pages.slice(0, 2));
+        const { user } = renderApp({ prepare: addSampleTechnicians });
+        const dialog = await chooseSchedule(user);
+
+        expect(await within(dialog).findByText(/ends partway through the technicians/)).toBeInTheDocument();
+    });
+
     it('says why a file cannot be read, and reads another', async () => {
-        vi.mocked(readPdfText).mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('Invalid PDF structure.'));
+        vi.mocked(readPdfPages).mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('Invalid PDF structure.'));
         const { pharmacy, user } = renderApp();
         const stateBefore = pharmacy.getState();
         const dialog = await chooseSchedule(user);
