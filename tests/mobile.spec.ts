@@ -213,3 +213,31 @@ for (const { name, viewport } of [...MOBILE_PORTRAIT_SCREENS, ...MOBILE_LANDSCAP
         });
     });
 }
+
+// The last one is a small Android phone, with its browser's bar and the phone's own above the page.
+for (const { name, viewport } of [
+    ...MOBILE_LANDSCAPE_SCREENS,
+    { name: 'a small Android phone on its side', viewport: { width: 640, height: 280 } },
+]) {
+    test.describe(name, () => {
+        test.use({ viewport, isMobile: true, hasTouch: true });
+
+        test('shows its whole menu, and the newest of many saved boards', async ({ page }) => {
+            await openSite(page);
+            await page.evaluate(`for (let day = 10; day < 25; day++) {
+                localStorage.setItem('zoneAssignment.board.2026-11-' + day, '{"updatedAt":"","board":{}}');
+            }`);
+            await page.reload();
+
+            await page.getByRole('button', { name: 'More board actions' }).tap();
+            await expect(page.getByRole('menuitem', { name: 'Delete this board' })).toBeInViewport({ ratio: 1 });
+            const listButton = page.getByRole('menuitem', { name: 'Saved boards…' });
+            await expect(listButton).toBeInViewport({ ratio: 1 });
+
+            await listButton.tap();
+            const savedBoards = page.getByRole('menu', { name: 'Saved boards' }).getByRole('menuitem');
+            await expect(savedBoards).toHaveCount(15);
+            await expect(savedBoards.first()).toBeInViewport({ ratio: 1 });
+        });
+    });
+}

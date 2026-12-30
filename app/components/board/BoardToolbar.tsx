@@ -8,6 +8,7 @@ import {
     ButtonGroup,
     buttonGroupClasses,
     Divider,
+    dividerClasses,
     ListItemIcon,
     ListItemText,
     Menu,
@@ -52,6 +53,15 @@ const MORE_MENU_PLACE = {
     transformOrigin: { vertical: 'top', horizontal: 'right' },
 } as const;
 
+/** The most height a menu can have. Material UI leaves 96 pixels free, too much of a phone on its side. */
+const FULL_MENU_HEIGHT = 'calc(100% - 32px)';
+
+/** The menu on a phone on its side: tighter rows and lines, so that all of it shows. */
+const LANDSCAPE_MENU_LIST = {
+    py: 0.5,
+    [`&& .${dividerClasses.root}`]: { my: 0.5 },
+} satisfies SxProps<Theme>;
+
 /** The controls in a row, on a computer. The buttons are as tall as the fields next to them. */
 const ROW_STYLES = {
     flexWrap: 'wrap',
@@ -87,7 +97,9 @@ export default function BoardToolbar() {
     const canUndo = usePharmacyState((state) => state.canUndo);
     const canRedo = usePharmacyState((state) => state.canRedo);
     const hiddenZones = usePharmacyState((state) => state.settings.hiddenZones);
-    const isMobileDevice = useMobileLayout() !== null;
+    const mobileLayout = useMobileLayout();
+    const isMobileDevice = mobileLayout !== null;
+    const isLandscape = mobileLayout === 'landscape';
     const buttonVariant = isMobileDevice ? 'text' : 'outlined';
     const [openDialog, setOpenDialog] = useState<'clear' | 'delete' | 'copy' | 'schedule' | null>(null);
     const moreButtonId = useId();
@@ -262,7 +274,14 @@ export default function BoardToolbar() {
             <Menu
                 {...bindMenu(moreMenu)}
                 {...MORE_MENU_PLACE}
-                slotProps={{ list: { 'aria-labelledby': moreButtonId } }}
+                slotProps={{
+                    paper: { sx: { maxHeight: FULL_MENU_HEIGHT } },
+                    list: {
+                        'aria-labelledby': moreButtonId,
+                        dense: isLandscape,
+                        sx: isLandscape ? LANDSCAPE_MENU_LIST : undefined,
+                    },
+                }}
             >
                 {isMobileDevice &&
                     mobileActions.map(({ label, icon, isDisabled, onClick }) => (
@@ -290,7 +309,10 @@ export default function BoardToolbar() {
             <Menu
                 {...bindMenu(savedBoardsMenu)}
                 {...MORE_MENU_PLACE}
-                slotProps={{ paper: { sx: { maxHeight: 360 } }, list: { 'aria-label': 'Saved boards' } }}
+                slotProps={{
+                    paper: { sx: { maxHeight: `min(360px, ${FULL_MENU_HEIGHT})` } },
+                    list: { 'aria-label': 'Saved boards' },
+                }}
             >
                 {listedDates.map((date) => (
                     <MenuItem key={date} selected={date === boardDate} onClick={() => openSavedBoard(date)}>
