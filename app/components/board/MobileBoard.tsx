@@ -7,7 +7,6 @@ import { useState } from 'react';
 import BoardToolbar from '@/components/board/BoardToolbar';
 import Ic3Calls from '@/components/board/Ic3Calls';
 import MobileZoneTable from '@/components/board/MobileZoneTable';
-import MobileZoneTimeline from '@/components/board/MobileZoneTimeline';
 import Notes from '@/components/board/Notes';
 import Phlomometer from '@/components/board/Phlomometer';
 import TimeSlotCountButtons from '@/components/board/TimeSlotCountButtons';
@@ -66,16 +65,13 @@ export default function MobileBoard({ mobileLayout }: MobileBoardProps) {
             </Stack>
             {section === 'zones' && (
                 <Stack sx={{ flexGrow: 1 }}>
-                    {isLandscape ? (
-                        <MobileZoneTimeline timeSlots={board.timeSlots} settings={settings} />
-                    ) : (
-                        <MobileZoneTable
-                            timeSlots={board.timeSlots}
-                            settings={settings}
-                            filterName={zoneFilterName}
-                            onFilterChange={setZoneFilterName}
-                        />
-                    )}
+                    <MobileZoneTable
+                        timeSlots={board.timeSlots}
+                        settings={settings}
+                        isLandscape={isLandscape}
+                        filterName={zoneFilterName}
+                        onFilterChange={setZoneFilterName}
+                    />
                     <TimeSlotCountButtons />
                 </Stack>
             )}

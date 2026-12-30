@@ -111,18 +111,21 @@ for (const { name, viewport } of MOBILE_LANDSCAPE_SCREENS) {
     test.describe(name, () => {
         test.use({ viewport, isMobile: true, hasTouch: true });
 
-        test("fits the sheet's eight time slots side by side, and every zone in the height", async ({ page }) => {
+        test("fits every zone side by side, and the sheet's eight time slots in the height", async ({ page }) => {
             await openSite(page);
 
-            const grid = page.getByRole('table', { name: 'Zone assignments by zone' });
+            const grid = page.getByRole('table', { name: 'Zone assignments by time slot' });
             await expect(grid.getByRole('columnheader')).toHaveCount(9);
+            await expect(grid.getByRole('columnheader', { name: 'CPW Lead' })).toBeInViewport({ ratio: 1 });
             expect(await measureSidewaysScroll(page)).toBe(0);
-            await expect(grid.getByRole('button', { name: 'Set the time of time slot 8' })).toBeInViewport({
-                ratio: 1,
-            });
 
             const box = await grid.boundingBox();
             expect(box?.height).toBeLessThanOrEqual(viewport.height);
+
+            // The zones' names stay at the top of the screen, above the last time slot.
+            await grid.getByRole('button', { name: 'Set the time of time slot 8' }).scrollIntoViewIfNeeded();
+            const heading = await grid.getByRole('columnheader', { name: 'Out Window' }).boundingBox();
+            expect(heading?.y).toBeCloseTo(0, 0);
         });
     });
 }

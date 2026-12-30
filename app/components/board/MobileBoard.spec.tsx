@@ -105,12 +105,12 @@ describe('MobileBoard', () => {
         expect(listColumns()).toEqual(['Time', 'Out Window', 'Drive Thru', 'Fill 1', 'Fill 2']);
     });
 
-    it('turns the grid on its side with the phone, a row for each zone', () => {
+    it('shows every zone side by side on a phone on its side, with no buttons to pick some', () => {
         showOnMobile('landscape');
         renderApp({ prepare: assignTwo });
 
-        const rowNames = screen.getAllByRole('rowheader').map((heading) => heading.textContent);
-        expect(rowNames).toEqual([
+        expect(listColumns()).toEqual([
+            'Time',
             'Out Window',
             'Drive Thru',
             'Fill 1',
@@ -120,7 +120,7 @@ describe('MobileBoard', () => {
             'Yellow Zone',
             'CPW Lead',
         ]);
-        expect(listColumns()).toHaveLength(9);
+        expect(screen.queryByRole('group', { name: 'Zones to show' })).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Fill 1, time slot 1: Sam L.' })).toBeInTheDocument();
     });
 
