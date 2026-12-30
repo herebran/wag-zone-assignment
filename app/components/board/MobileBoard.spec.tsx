@@ -183,6 +183,26 @@ describe('MobileBoard', () => {
         expect(pharmacy.getState().boardDate).toBe('2026-11-10');
     });
 
+    it.each(['portrait', 'landscape'] as const)(
+        'says a copied board can be undone, without the keys a phone does not have (%s)',
+        async (mobileLayout) => {
+            showOnMobile(mobileLayout);
+            const { user } = renderApp({
+                prepare: (preparedPharmacy) => {
+                    preparedPharmacy.openBoard('2026-11-10');
+                    preparedPharmacy.changeBoard((board) => setIc3Amount(board, 'F1', '20'));
+                    preparedPharmacy.openBoard(TODAY);
+                    preparedPharmacy.changeBoard((board) => setIc3Amount(board, 'F1', '30'));
+                },
+            });
+
+            await user.click(screen.getByRole('button', { name: 'More board actions' }));
+            await user.click(screen.getByRole('menuitem', { name: 'Copy from…' }));
+            const dialog = await screen.findByRole('dialog', { name: 'Copy from another board' });
+            expect(within(dialog).getByRole('alert')).toHaveTextContent(/You can undo this\.$/);
+        }
+    );
+
     it('opens the day tapped on the calendar, which a tap anywhere on the date brings up', async () => {
         showOnMobile('portrait');
         const { pharmacy, user } = renderApp();
