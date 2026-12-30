@@ -86,9 +86,19 @@ describe('MobileBoard', () => {
         await user.click(screen.getByRole('tab', { name: 'Zones' }));
         expect(listColumns()).toEqual(['Time', 'Fill 1', 'Fill 2']);
 
-        // Once every other zone is turned off, "Other" is gone and all the zones left show.
-        await user.click(screen.getByRole('button', { name: 'Other (4)' }));
+        await user.click(screen.getByRole('button', { name: 'Other' }));
         expect(listColumns()).toEqual(['Time', 'Purple Zone', 'Red Zone', 'Yellow Zone', 'CPW Lead']);
+
+        // With one other zone turned on, the button has its name, and stays picked.
+        pharmacy.updateSettings({ hiddenZones: ['purple', 'red', 'cpwLead'] });
+        expect(await screen.findByRole('button', { name: 'Yellow', pressed: true })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Other' })).not.toBeInTheDocument();
+        expect(listColumns()).toEqual(['Time', 'Yellow Zone']);
+        pharmacy.updateSettings({ hiddenZones: ['purple', 'red'] });
+        expect(await screen.findByRole('button', { name: 'Other', pressed: true })).toBeInTheDocument();
+        expect(listColumns()).toEqual(['Time', 'Yellow Zone', 'CPW Lead']);
+
+        // Once every other zone is turned off, "Other" is gone and all the zones left show.
         pharmacy.updateSettings({ hiddenZones: ['purple', 'red', 'yellow', 'cpwLead'] });
         expect(await screen.findByRole('button', { name: 'All (4)', pressed: true })).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /Other/ })).not.toBeInTheDocument();

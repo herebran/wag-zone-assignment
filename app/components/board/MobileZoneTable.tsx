@@ -26,7 +26,7 @@ import {
 import TimeSlotButton from '@/components/board/TimeSlotButton';
 import { DEFAULT_TIME_SLOT_COUNT } from '@/lib/board';
 import type { Settings, TimeSlot, ZoneKey } from '@/lib/records';
-import { findZone, findZoneColor, listVisibleZoneGroups, TIME_SLOT_COLOR } from '@/lib/zones';
+import { findZone, findZoneColor, listVisibleZoneGroups, TIME_SLOT_COLOR, type ZoneGroup } from '@/lib/zones';
 
 const TIME_WIDTH = 62;
 
@@ -35,7 +35,11 @@ const STATION_WIDTH = 68;
 const FULL_NAME_STATION_WIDTH = 104;
 
 interface ZoneFilter {
+    /** Which filter it is. "Other" keeps this name when its button shows the only zone in it. */
     name: string;
+
+    /** What its button says. */
+    label: string;
     zones: readonly ZoneKey[];
 
     /** The zone's colour. None for a filter of several zones. */
@@ -76,12 +80,12 @@ export default function MobileZoneTable({ timeSlots, settings, filterName, onFil
                 aria-label='Zones to show'
                 sx={{ mb: 1, bgcolor: 'background.paper' }}
             >
-                {filters.map(({ name, zones, color }) => (
-                    <ToggleButton key={name} value={name} sx={{ gap: 0.75, py: 0.5 }}>
+                {filters.map(({ name, label, color }) => (
+                    <ToggleButton key={name} value={name} sx={{ gap: 0.75, py: 0.5, whiteSpace: 'nowrap' }}>
                         {color && (
                             <Box aria-hidden sx={{ width: 10, height: 10, borderRadius: '2px', bgcolor: color }} />
                         )}
-                        {color ? name : `${name} (${zones.length})`}
+                        {label}
                     </ToggleButton>
                 ))}
             </ToggleButtonGroup>
@@ -164,17 +168,22 @@ export default function MobileZoneTable({ timeSlots, settings, filterName, onFil
  */
 function listFilters(hiddenZones: readonly ZoneKey[]): ZoneFilter[] {
     const groups = listVisibleZoneGroups(hiddenZones);
-    const otherZones = groups.filter((group) => !group.stationColor).flatMap((group) => group.zones);
+    const allZones = groups.flatMap((group) => group.zones);
+    const otherGroups = groups.filter((group) => !group.stationColor);
 
     const filters: ZoneFilter[] = [
-        { name: 'All', zones: groups.flatMap((group) => group.zones) },
-        ...groups
-            .filter((group) => group.stationColor)
-            .map(({ label, color, zones }) => ({ name: label.replace(' Zone', ''), color, zones })),
+        { name: 'All', label: `All (${allZones.length})`, zones: allZones },
+        ...groups.filter((group) => group.stationColor).map((group) => createGroupFilter(group.label, group)),
     ];
-    if (otherZones.length > 0) {
-        filters.push({ name: 'Other', zones: otherZones });
+    if (otherGroups.length === 1) {
+        filters.push(createGroupFilter('Other', otherGroups[0]));
+    } else if (otherGroups.length > 1) {
+        filters.push({ name: 'Other', label: 'Other', zones: otherGroups.flatMap((group) => group.zones) });
     }
 
     return filters;
+}
+
+function createGroupFilter(name: string, { label, color, zones }: ZoneGroup): ZoneFilter {
+    return { name, label: label.replace(' Zone', ''), color, zones };
 }
