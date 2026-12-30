@@ -137,3 +137,29 @@ for (const { name, viewport } of MOBILE_LANDSCAPE_SCREENS) {
         });
     });
 }
+
+for (const { name, viewport } of [...MOBILE_PORTRAIT_SCREENS, ...MOBILE_LANDSCAPE_SCREENS]) {
+    test.describe(name, () => {
+        test.use({ viewport, isMobile: true, hasTouch: true });
+
+        test('removes a note with a tap anywhere at the end of its cell, but not on its text', async ({ page }) => {
+            await openSite(page);
+            await page.getByRole('tab', { name: 'Notes' }).tap();
+
+            const text = page.getByRole('textbox', { name: 'What, note 11' });
+            const button = page.getByRole('button', { name: 'Remove note 11' });
+            const cellBox = await page.getByRole('cell').filter({ has: button }).boundingBox();
+            const buttonBox = await button.boundingBox();
+            expect(buttonBox?.width).toBeGreaterThanOrEqual(28);
+            expect(buttonBox?.height).toBeGreaterThanOrEqual((cellBox?.height ?? 0) - 2);
+
+            // The field has 4 pixels after its text.
+            const textBox = await text.boundingBox();
+            await text.tap({ position: { x: (textBox?.width ?? 0) - 5, y: 10 } });
+            await expect(text).toBeFocused();
+
+            await button.tap({ position: { x: 1, y: 1 } });
+            await expect(text).toHaveCount(0);
+        });
+    });
+}

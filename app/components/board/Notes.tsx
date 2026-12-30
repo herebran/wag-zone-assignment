@@ -14,15 +14,35 @@ import {
     TableRow,
     Typography,
 } from '@mui/material';
+import type { SxProps, Theme } from '@mui/material/styles';
 import { IconPlus, IconX } from '@tabler/icons-react';
 import { memo } from 'react';
 import AssignmentCell from '@/components/board/AssignmentCell';
 import SheetInput from '@/components/board/SheetInput';
 import { SECTION_TABLE_STYLES } from '@/components/board/sheetStyles';
 import TableButtons from '@/components/board/TableButtons';
+import useMobileLayout from '@/hooks/useMobileLayout';
 import usePharmacy from '@/hooks/usePharmacy';
 import { addNote, removeNote, setNoteText } from '@/lib/board';
 import type { Note } from '@/lib/records';
+
+/**
+ * On a phone the button takes the whole height at the end of the cell, so a thumb can hit it. It stops just short
+ * of the note's text, because a tap on the text is there to change it.
+ */
+const MOBILE_REMOVE_BUTTON = {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    py: 0,
+    pl: 1,
+    pr: { xs: 0.75, sm: 1.25 },
+    borderRadius: 0,
+} satisfies SxProps<Theme>;
+
+/** The room the text leaves for the button's icon. */
+const MOBILE_REMOVE_ROOM = 'calc(0.9rem + 8px)';
 
 export interface NotesProps {
     notes: readonly Note[];
@@ -30,6 +50,7 @@ export interface NotesProps {
 
 function Notes({ notes }: NotesProps) {
     const pharmacy = usePharmacy();
+    const isMobileDevice = useMobileLayout() !== null;
 
     const setText = (noteIndex: number, field: 'what' | 'when', text: string) => {
         pharmacy.changeBoard((board) => setNoteText(board, noteIndex, field, text), `note:${noteIndex}:${field}`);
@@ -64,8 +85,12 @@ function Notes({ notes }: NotesProps) {
                                         {note.what}
                                     </TableCell>
                                 ) : (
-                                    <TableCell>
-                                        <Stack direction='row' spacing={0.5} sx={{ alignItems: 'center' }}>
+                                    <TableCell sx={{ position: 'relative' }}>
+                                        <Stack
+                                            direction='row'
+                                            spacing={0.5}
+                                            sx={{ alignItems: 'center', pr: isMobileDevice ? MOBILE_REMOVE_ROOM : 0 }}
+                                        >
                                             <SheetInput
                                                 label={`What, note ${noteIndex + 1}`}
                                                 placeholder='add a task…'
@@ -78,7 +103,10 @@ function Notes({ notes }: NotesProps) {
                                                 onClick={() =>
                                                     pharmacy.changeBoard((board) => removeNote(board, noteIndex))
                                                 }
-                                                sx={{ p: 0.25, fontSize: '0.9rem' }}
+                                                sx={[
+                                                    { p: 0.25, fontSize: '0.9rem' },
+                                                    isMobileDevice && MOBILE_REMOVE_BUTTON,
+                                                ]}
                                             >
                                                 <IconX />
                                             </IconButton>
