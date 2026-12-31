@@ -35,7 +35,7 @@ export default function Settings() {
                     </SectionCard>
                     <SectionCard
                         title='Roster & assignment order'
-                        description='Sets the sort order for the Technicians tab and the assignment menu.'
+                        description='Sets the sort order for the Team Members tab and the assignment menu.'
                     >
                         <ChoiceGroup
                             label='Roster order'
