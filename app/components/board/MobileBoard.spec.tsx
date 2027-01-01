@@ -62,16 +62,64 @@ describe('MobileBoard', () => {
 
         await user.click(screen.getByRole('button', { name: 'Set the time of time slot 2' }));
         const sheet = await screen.findByRole('dialog', { name: 'Time slot 2' });
-        await user.click(within(sheet).getByRole('combobox', { name: 'Start of time slot 2' }));
-        await user.click(await screen.findByRole('option', { name: '9:00 AM' }));
+        const starts = within(sheet).getByRole('listbox', { name: 'Start of time slot 2' });
+        const ends = within(sheet).getByRole('listbox', { name: 'End of time slot 2' });
+        await user.click(within(starts).getByRole('option', { name: '9:00 AM' }));
         expect(pharmacy.getState().board.timeSlots[1]).toMatchObject({ startTime: '09:00', endTime: '10:00' });
 
-        await user.click(within(sheet).getByRole('combobox', { name: 'End of time slot 2' }));
-        await user.click(await screen.findByRole('option', { name: '11:30 AM' }));
+        expect(within(ends).getByRole('option', { selected: true })).toHaveTextContent('10:00 AM');
+        expect(sheet).toHaveTextContent('9 AM - 10 AM');
+
+        await user.click(within(ends).getByRole('option', { name: '11:30 AM' }));
         await user.click(within(sheet).getByRole('button', { name: 'Done' }));
         await waitForElementToBeRemoved(sheet);
 
         expect(screen.getByRole('button', { name: 'Time slot 2: 9 AM - 11:30 AM' })).toBeInTheDocument();
+    });
+
+    it("keeps a slot's end off when its start is tapped again", async () => {
+        showOnMobile('portrait');
+        const { pharmacy, user } = renderApp();
+        pharmacy.changeBoard((board) => ({
+            ...board,
+            timeSlots: board.timeSlots.map((slot) => ({ ...slot, startTime: '09:00', endTime: '' })),
+        }));
+
+        await user.click(await screen.findByRole('button', { name: 'Time slot 1: 9 AM - ?' }));
+        const starts = await screen.findByRole('listbox', { name: 'Start of time slot 1' });
+        await user.click(within(starts).getByRole('option', { name: '9:00 AM' }));
+
+        expect(pharmacy.getState().board.timeSlots[0]).toMatchObject({ startTime: '09:00', endTime: '' });
+    });
+
+    it('keeps a time the pharmacy no longer offers in the list, marked with a dot', async () => {
+        showOnMobile('portrait');
+        const { pharmacy, user } = renderApp();
+        pharmacy.changeBoard((board) => ({
+            ...board,
+            timeSlots: board.timeSlots.map((slot) => ({ ...slot, startTime: '09:10', endTime: '10:00' })),
+        }));
+
+        await user.click(await screen.findByRole('button', { name: /^Time slot 1:/ }));
+        const starts = await screen.findByRole('listbox', { name: 'Start of time slot 1' });
+
+        expect(within(starts).getByRole('option', { selected: true })).toHaveTextContent('09:10 •');
+    });
+
+    it('moves through the times with the arrow keys', async () => {
+        showOnMobile('portrait');
+        const { pharmacy, user } = renderApp();
+
+        await user.click(screen.getByRole('button', { name: 'Set the time of time slot 1' }));
+        const starts = await screen.findByRole('listbox', { name: 'Start of time slot 1' });
+        const [, firstTime, secondTime] = within(starts).getAllByRole('option');
+        within(starts).getByRole('option', { selected: true }).focus();
+        await user.keyboard('{ArrowDown}{ArrowDown}');
+        expect(secondTime).toHaveFocus();
+
+        await user.keyboard('{ArrowUp}{Enter}');
+        expect(firstTime).toHaveAttribute('aria-selected', 'true');
+        expect(pharmacy.getState().board.timeSlots[0].startTime).not.toBe('');
     });
 
     it('shows the zones picked, still picked after a look at another section', async () => {

@@ -5,11 +5,8 @@
 import { Box, MenuItem, Select } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
 import type { ClockFormat } from '@/lib/records';
-import { formatTime, type ClockTime } from '@/lib/times';
+import { formatTime, formatTimeChoice, isTimeOffList, type ClockTime } from '@/lib/times';
 import { FIXED_WIDTH_FONT } from '@/theme';
-
-/** The mark after a time that the pharmacy's hours and step no longer offer. */
-const OFF_LIST_MARK = '•';
 
 /** Small enough for two in a cell of the zone grid. No arrow is shown there, so no room is kept for one. */
 const GRID_STYLES = {
@@ -32,41 +29,32 @@ export interface TimeSelectProps {
     value: string;
     times: readonly ClockTime[];
     clockFormat: ClockFormat;
-
-    /** True on a phone's sheet: a field of the usual size, with an arrow. */
-    isLarge?: boolean;
     onChange: (time: string) => void;
 }
 
-export default function TimeSelect({
-    label,
-    placeholder,
-    value,
-    times,
-    clockFormat,
-    isLarge = false,
-    onChange,
-}: TimeSelectProps) {
-    const isOffList = value !== '' && !times.some((time) => time.value === value);
-
+export default function TimeSelect({ label, placeholder, value, times, clockFormat, onChange }: TimeSelectProps) {
     return (
         <Select
-            {...(isLarge ? {} : { variant: 'standard', disableUnderline: true, IconComponent: NoIcon })}
+            variant='standard'
+            disableUnderline
+            IconComponent={NoIcon}
             displayEmpty
             fullWidth
             value={value}
             onChange={(event) => onChange(event.target.value)}
             renderValue={(chosen) =>
-                chosen ? formatChoice(chosen, clockFormat, isOffList) : <Placeholder text={placeholder} />
+                chosen ? formatTimeChoice(chosen, times, clockFormat) : <Placeholder text={placeholder} />
             }
             inputProps={{ 'aria-label': label }}
-            MenuProps={{ slotProps: { paper: { sx: { maxHeight: 320 } }, list: { dense: !isLarge } } }}
-            sx={isLarge ? undefined : GRID_STYLES}
+            MenuProps={{ slotProps: { paper: { sx: { maxHeight: 320 } }, list: { dense: true } } }}
+            sx={GRID_STYLES}
         >
             <MenuItem value=''>
                 <em>No time</em>
             </MenuItem>
-            {isOffList && <MenuItem value={value}>{formatChoice(value, clockFormat, true)}</MenuItem>}
+            {isTimeOffList(value, times) && (
+                <MenuItem value={value}>{formatTimeChoice(value, times, clockFormat)}</MenuItem>
+            )}
             {times.map((time) => (
                 <MenuItem key={time.value} value={time.value}>
                     {formatTime(time.value, clockFormat)}
@@ -74,12 +62,6 @@ export default function TimeSelect({
             ))}
         </Select>
     );
-}
-
-function formatChoice(value: string, clockFormat: ClockFormat, isOffList: boolean): string {
-    const text = formatTime(value, clockFormat) || value;
-
-    return isOffList ? `${text} ${OFF_LIST_MARK}` : text;
 }
 
 interface PlaceholderProps {

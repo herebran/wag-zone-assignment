@@ -1,10 +1,10 @@
 /**
- * A time slot's start and end on a phone, one above the other. They are one button, which opens a sheet with a list for
- * each.
+ * A time slot's start and end on a phone, one above the other. They are one button, which opens a sheet with the
+ * times for each side by side.
  */
-import { Box, ButtonBase, Stack, Typography } from '@mui/material';
+import { Box, ButtonBase, Stack } from '@mui/material';
 import { useState } from 'react';
-import TimeSelect from '@/components/board/TimeSelect';
+import TimeList from '@/components/board/TimeList';
 import BottomSheet from '@/components/elements/BottomSheet';
 import usePharmacy from '@/hooks/usePharmacy';
 import { setSlotTime } from '@/lib/board';
@@ -73,23 +73,24 @@ export default function TimeSlotButton({ slot, slotIndex, settings }: TimeSlotBu
                     </Box>
                 ))}
             </ButtonBase>
-            <BottomSheet isOpen={isOpen} title={`Time slot ${slotIndex + 1}`} onClose={() => setIsOpen(false)}>
-                <Stack direction='row' spacing={2} sx={{ py: 1 }}>
+            <BottomSheet
+                isOpen={isOpen}
+                title={`Time slot ${slotIndex + 1}`}
+                description={timeRange || 'Pick a start and end time'}
+                onClose={() => setIsOpen(false)}
+            >
+                {/* On a phone on its side the lists are as tall as the sheet has room for. */}
+                <Stack direction='row' spacing={1.5} sx={{ minHeight: 0 }}>
                     {EDGES.map(({ edge, name }) => (
-                        <Box key={edge} sx={{ flex: 1, minWidth: 0 }}>
-                            <Typography variant='body2' color='textSecondary' sx={{ mb: 0.5 }}>
-                                {name}
-                            </Typography>
-                            <TimeSelect
-                                isLarge
-                                label={`${name} of ${slotName}`}
-                                placeholder={name}
-                                value={slot[edge]}
-                                times={times}
-                                clockFormat={clockFormat}
-                                onChange={(time) => setTime(edge, time)}
-                            />
-                        </Box>
+                        <TimeList
+                            key={edge}
+                            heading={name}
+                            label={`${name} of ${slotName}`}
+                            value={slot[edge]}
+                            times={times}
+                            clockFormat={clockFormat}
+                            onChange={(time) => setTime(edge, time)}
+                        />
                     ))}
                 </Stack>
             </BottomSheet>

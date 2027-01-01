@@ -2,7 +2,7 @@
  * An assignment cell on a phone. The whole cell is one button, which opens the roster in a sheet with a box to tick for
  * each person. The names have no delete button of their own: on a phone it would be too small to hit, or to miss.
  */
-import { ButtonBase, Checkbox, Chip, Divider, FormControlLabel, FormGroup, Typography } from '@mui/material';
+import { Box, ButtonBase, Checkbox, Chip, Divider, FormControlLabel, FormGroup, Typography } from '@mui/material';
 import { IconPlus } from '@tabler/icons-react';
 import { useState } from 'react';
 import type { AssignmentCellProps } from '@/components/board/AssignmentCell';
@@ -97,7 +97,7 @@ function AssignmentChoices({ target, technicianIds, isForEveryone = false }: Ass
     };
 
     return (
-        <>
+        <Box>
             {target.kind === 'note' && (
                 <>
                     <Choice
@@ -133,7 +133,7 @@ function AssignmentChoices({ target, technicianIds, isForEveryone = false }: Ass
                     No team members yet. Add them on the Team Members tab.
                 </Typography>
             )}
-        </>
+        </Box>
     );
 }
 

@@ -49,7 +49,7 @@ export default function BottomSheet({ isOpen, title, description, children, onCl
                 </Button>
             </Stack>
             <Divider />
-            <Box sx={{ overflowY: 'auto', px: 2, pt: 1, pb: `calc(12px + ${SAFE_AREA.bottom})` }}>{children}</Box>
+            <Stack sx={{ overflowY: 'auto', px: 2, pt: 1, pb: `calc(12px + ${SAFE_AREA.bottom})` }}>{children}</Stack>
         </Drawer>
     );
 }

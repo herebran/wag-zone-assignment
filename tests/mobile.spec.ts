@@ -67,8 +67,8 @@ for (const { name, viewport, cutZone } of MOBILE_PORTRAIT_SCREENS) {
             await page.getByRole('checkbox', { name: 'Jane Doe (JD)' }).tap();
             await page.getByRole('button', { name: 'Done' }).tap();
             await page.getByRole('button', { name: 'Set the time of time slot 1' }).tap();
-            await page.getByRole('combobox', { name: 'Start of time slot 1' }).tap();
-            await page.getByRole('option', { name: '8:00 AM' }).tap();
+            const starts = page.getByRole('listbox', { name: 'Start of time slot 1' });
+            await starts.getByRole('option', { name: '8:00 AM' }).tap();
             await page.getByRole('button', { name: 'Done' }).tap();
 
             await page.reload();
@@ -191,6 +191,34 @@ for (const { name, viewport } of MOBILE_LANDSCAPE_SCREENS) {
 for (const { name, viewport } of [...MOBILE_PORTRAIT_SCREENS, ...MOBILE_LANDSCAPE_SCREENS]) {
     test.describe(name, () => {
         test.use({ viewport, isMobile: true, hasTouch: true });
+
+        test("lists a slot's start and end side by side in the sheet, each at the time chosen", async ({ page }) => {
+            await openSite(page);
+            await page.getByRole('button', { name: 'Set the time of time slot 1' }).tap();
+            const sheet = page.getByRole('dialog', { name: 'Time slot 1' });
+            const starts = sheet.getByRole('listbox', { name: 'Start of time slot 1' });
+            const ends = sheet.getByRole('listbox', { name: 'End of time slot 1' });
+
+            // Picking a start sets the end, far down a list that was at its top.
+            await starts.getByRole('option', { name: '5:00 PM' }).tap();
+            await expect(ends.getByRole('option', { selected: true })).toHaveText('6:00 PM');
+            for (const shown of [
+                starts.getByRole('option', { selected: true }),
+                ends.getByRole('option', { selected: true }),
+                sheet.getByRole('heading', { name: 'Time slot 1' }),
+                sheet.getByRole('button', { name: 'Done' }),
+            ]) {
+                await expect(shown).toBeInViewport({ ratio: 1 });
+            }
+
+            // The lists scroll, not the sheet around them.
+            const list = await ends.boundingBox();
+            expect((list?.y ?? 0) + (list?.height ?? 0)).toBeLessThan(viewport.height);
+
+            await sheet.getByRole('button', { name: 'Done' }).tap();
+            await page.getByRole('button', { name: 'Time slot 1: 5 PM - 6 PM' }).tap();
+            await expect(starts.getByRole('option', { selected: true })).toBeInViewport({ ratio: 1 });
+        });
 
         test('removes a note with a tap anywhere at the end of its cell, but not on its text', async ({ page }) => {
             await openSite(page);
