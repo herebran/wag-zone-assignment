@@ -65,7 +65,6 @@ describe('Page', () => {
         await user.click(screen.getByRole('tab', { name: 'Team Members' }));
         expect(screen.getByRole('button', { name: 'Print' })).toBeDisabled();
         expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled();
-        expect(screen.getByRole('button', { name: 'Backup' })).toBeEnabled();
     });
 
     it('shows the board as text, to copy or to download', async () => {
@@ -200,7 +199,9 @@ describe('Page', () => {
         await user.click(screen.getByRole('button', { name: 'Add time slot' }));
 
         expect(screen.getByRole('status')).toHaveTextContent('Not saved: storage is full');
-        expect(await screen.findByRole('alert')).toHaveTextContent('Save a backup now so nothing is lost.');
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+            'Open Settings and save a backup now so nothing is lost.'
+        );
         expect(screen.getByRole('combobox', { name: 'Start of time slot 9' })).toBeInTheDocument();
     });
 

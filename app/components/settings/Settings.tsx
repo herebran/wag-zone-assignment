@@ -3,6 +3,7 @@
  * shown, printed, exported and generated from a schedule, and never removes anything from a board.
  */
 import { Grid, Stack } from '@mui/material';
+import BackupCard from '@/components/backup/BackupCard';
 import ChoiceGroup from '@/components/elements/ChoiceGroup';
 import SectionCard from '@/components/elements/SectionCard';
 import SettingSwitch from '@/components/elements/SettingSwitch';
@@ -20,6 +21,9 @@ export default function Settings() {
 
     return (
         <Grid container spacing={2.25}>
+            <Grid size={12}>
+                <BackupCard />
+            </Grid>
             <Grid size={{ xs: 12, lg: 6 }}>
                 <Stack spacing={2.25} sx={{ height: '100%' }}>
                     <SectionCard

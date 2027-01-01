@@ -1,4 +1,5 @@
 import { screen, within } from '@testing-library/react';
+import type { UserEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Backup } from '@/lib/backup';
 import { addTimeSlot } from '@/lib/board';
@@ -29,7 +30,11 @@ function createBackupFile(): File {
     });
 }
 
-describe('BackupMenu', () => {
+async function openSettings(user: UserEvent): Promise<void> {
+    await user.click(screen.getByRole('tab', { name: 'Settings' }));
+}
+
+describe('BackupCard', () => {
     it('saves everything the browser keeps as a .json file named after the day', async () => {
         let savedFile = new Blob();
         vi.stubGlobal(
@@ -50,8 +55,8 @@ describe('BackupMenu', () => {
             },
         });
 
-        await user.click(screen.getByRole('button', { name: 'Backup' }));
-        await user.click(await screen.findByRole('menuitem', { name: /Save a backup/ }));
+        await openSettings(user);
+        await user.click(screen.getByRole('button', { name: 'Save backup' }));
 
         expect(await screen.findByText('Backup saved as zone-assignment-backup-2026-11-12.json')).toBeInTheDocument();
         expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe('zone-assignment-backup-2026-11-12.json');
@@ -71,6 +76,7 @@ describe('BackupMenu', () => {
             },
         });
 
+        await openSettings(user);
         await user.upload(screen.getByLabelText('Backup file to restore'), createBackupFile());
         const dialog = await screen.findByRole('dialog', { name: 'Restore this backup?' });
         expect(dialog).toHaveTextContent('The backup of Nov 11, 2026, 5:30 PM has 3 team members and 2 saved boards');
@@ -88,14 +94,27 @@ describe('BackupMenu', () => {
         expect(pharmacy.getState().savedBoardDates).toEqual([TODAY, '2026-11-10']);
         expect(pharmacy.getState().board).toEqual(createSampleBoard());
 
+        await user.click(screen.getByRole('tab', { name: 'Zone Board' }));
+
         // The board uses the backup's settings: full names, in each of the three places Maria is assigned.
         expect(screen.getAllByRole('button', { name: 'Maria Garcia-Lopez' })).toHaveLength(3);
+    });
+
+    it('opens the file picker from its Restore button', async () => {
+        const { user } = renderApp();
+        await openSettings(user);
+        const pickFile = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined);
+
+        await user.click(screen.getByRole('button', { name: 'Restore…' }));
+
+        expect(pickFile.mock.contexts).toEqual([screen.getByLabelText('Backup file to restore')]);
     });
 
     it('leaves everything as it was when the restore is cancelled', async () => {
         const { pharmacy, user } = renderApp();
         const stateBefore = pharmacy.getState();
 
+        await openSettings(user);
         await user.upload(screen.getByLabelText('Backup file to restore'), createBackupFile());
         const dialog = await screen.findByRole('dialog', { name: 'Restore this backup?' });
         await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
@@ -110,6 +129,7 @@ describe('BackupMenu', () => {
             type: 'application/json',
         });
 
+        await openSettings(user);
         await user.upload(screen.getByLabelText('Backup file to restore'), exportedText);
 
         expect(await screen.findByRole('alert')).toHaveTextContent(

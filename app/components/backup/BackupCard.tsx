@@ -1,31 +1,25 @@
 /**
- * The Backup menu: saves everything in the browser as a .json file, and restores from one. The browser keeps the data
- * on this computer only, so a backup is how it is kept safe and moved to another computer.
+ * The Settings' card for backups: saves everything in the browser as a .json file, and restores from one. The browser
+ * keeps the data on this device only, so a backup is how it is kept safe and moved to another one.
  */
-import { Button, IconButton, ListItemIcon, ListItemText, Menu, MenuItem } from '@mui/material';
-import { IconChevronDown, IconDeviceFloppy, IconFileDownload, IconFileUpload } from '@tabler/icons-react';
-import { bindMenu, bindTrigger, usePopupState } from 'material-ui-popup-state/hooks';
+import { Button, Stack } from '@mui/material';
+import { IconFileDownload, IconFileUpload } from '@tabler/icons-react';
 import { useSnackbar } from 'notistack';
-import { useId, useRef, useState, type ChangeEvent } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
 import RestoreBackupDialog from '@/components/backup/RestoreBackupDialog';
-import useMobileLayout from '@/hooks/useMobileLayout';
+import SectionCard from '@/components/elements/SectionCard';
 import usePharmacy from '@/hooks/usePharmacy';
 import { nameBackupFile, BackupError, readBackup, type Backup } from '@/lib/backup';
 import { toIsoDate } from '@/lib/dates';
 import { downloadText } from '@/lib/download';
 
-export default function BackupMenu() {
+export default function BackupCard() {
     const pharmacy = usePharmacy();
     const { enqueueSnackbar } = useSnackbar();
     const [backupToRestore, setBackupToRestore] = useState<Backup | null>(null);
     const fileInput = useRef<HTMLInputElement>(null);
-    const buttonId = useId();
-    const isMobileDevice = useMobileLayout() !== null;
-    const menu = usePopupState({ variant: 'popover', popupId: useId() });
 
     const downloadBackup = () => {
-        menu.close();
-
         const fileName = nameBackupFile(toIsoDate(pharmacy.now()));
         const text = JSON.stringify(pharmacy.createBackup(), null, 2);
         void downloadText(fileName, text, 'application/json').then((isSaved) => {
@@ -36,7 +30,6 @@ export default function BackupMenu() {
     };
 
     const chooseFile = () => {
-        menu.close();
         fileInput.current?.click();
     };
 
@@ -75,40 +68,22 @@ export default function BackupMenu() {
 
     return (
         <>
-            {isMobileDevice ? (
-                <IconButton id={buttonId} color='inherit' aria-label='Backup' {...bindTrigger(menu)}>
-                    <IconDeviceFloppy />
-                </IconButton>
-            ) : (
-                <Button
-                    id={buttonId}
-                    color='inherit'
-                    variant='outlined'
-                    size='small'
-                    startIcon={<IconDeviceFloppy />}
-                    endIcon={<IconChevronDown />}
-                    {...bindTrigger(menu)}
-                >
-                    Backup
-                </Button>
-            )}
-            <Menu {...bindMenu(menu)} slotProps={{ list: { 'aria-labelledby': buttonId } }}>
-                <MenuItem onClick={downloadBackup}>
-                    <ListItemIcon>
-                        <IconFileDownload size={20} />
-                    </ListItemIcon>
-                    <ListItemText
-                        primary='Save a backup (.json)'
-                        secondary='The roster, the settings and every board'
-                    />
-                </MenuItem>
-                <MenuItem onClick={chooseFile}>
-                    <ListItemIcon>
-                        <IconFileUpload size={20} />
-                    </ListItemIcon>
-                    <ListItemText primary='Restore from a backup…' secondary='Replaces what this browser keeps' />
-                </MenuItem>
-            </Menu>
+            <SectionCard
+                title='Backup & restore'
+                description='Your roster, settings and boards are only in this browser. Save a backup to keep a copy or switch devices.'
+                hasWideAction
+                action={
+                    // On an upright phone they are under the text, and share the row.
+                    <Stack direction='row' spacing={1.25} sx={{ '& > button': { flex: { xs: 1, sm: 'none' } } }}>
+                        <Button variant='contained' startIcon={<IconFileDownload />} onClick={downloadBackup}>
+                            Save backup
+                        </Button>
+                        <Button variant='outlined' startIcon={<IconFileUpload />} onClick={chooseFile}>
+                            Restore…
+                        </Button>
+                    </Stack>
+                }
+            />
             <input
                 ref={fileInput}
                 type='file'

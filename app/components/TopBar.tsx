@@ -1,12 +1,10 @@
 /**
- * The bar across the top of the page: the app's name, whether changes are saved, and the Print, Export and Backup
- * buttons. On a phone it is one row with at most one icon in place of the buttons: Export on the Zone Board, Backup in
- * the Settings. There is no Print: Export has the board as a PDF.
+ * The bar across the top of the page: the app's name, whether changes are saved, and the Print and Export buttons. On a
+ * phone it is one row, with Export as an icon on the Zone Board and no Print: Export has the board as a PDF.
  */
 import { AppBar, Box, Button, Container, IconButton, Stack, Toolbar, Tooltip, Typography } from '@mui/material';
 import { IconFileExport, IconPrinter, IconUsers } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
-import BackupMenu from '@/components/backup/BackupMenu';
 import type { PageNavigationProps } from '@/components/PageNavigation';
 import StorageStatus from '@/components/StorageStatus';
 import useMobileLayout from '@/hooks/useMobileLayout';
@@ -76,10 +74,7 @@ export default function TopBar({ contentWidth, tab, children, onExport }: TopBar
                     <StorageStatus />
                     {isMobileDevice ? (
                         // As wide as a button even when empty, so the tabs beside it stay where they are.
-                        <Box sx={{ minWidth: 40 }}>
-                            {exportAction}
-                            {tab === 'settings' && <BackupMenu />}
-                        </Box>
+                        <Box sx={{ minWidth: 40 }}>{exportAction}</Box>
                     ) : (
                         <>
                             <BoardAction
@@ -89,7 +84,6 @@ export default function TopBar({ contentWidth, tab, children, onExport }: TopBar
                                 onClick={() => window.print()}
                             />
                             {exportAction}
-                            <BackupMenu />
                         </>
                     )}
                 </Toolbar>
