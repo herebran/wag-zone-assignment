@@ -43,7 +43,7 @@ export default function AssignmentButton(props: AssignmentButtonProps) {
                     display: 'flex',
                     flexWrap: 'wrap',
                     justifyContent: isInGrid ? 'center' : 'flex-start',
-                    gap: isInGrid ? 0.375 : 0.5,
+                    gap: 0.375,
                     width: '100%',
                     minHeight: isInGrid ? 22 : 32,
                 }}
