@@ -213,7 +213,7 @@ function ScheduleChoice({ schedule, onChooseFile, onClose }: ScheduleChoiceProps
         if (result.unsavedDates.length > 0) {
             const unsavedDays = formatList(result.unsavedDates.map(formatBoardDate));
             enqueueSnackbar(
-                `The browser could not save the board of ${unsavedDays}: its storage for this page is full. Save a backup, delete boards you no longer need, then generate again.`,
+                `The browser could not save the board of ${unsavedDays}: its storage for this page is full. Save a backup in Settings, delete boards you no longer need, then generate again.`,
                 { variant: 'error', persist: true }
             );
         }

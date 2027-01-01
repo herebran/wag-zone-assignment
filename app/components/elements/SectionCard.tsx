@@ -18,7 +18,9 @@ export interface SectionCardProps {
 
     /** Grows to the bottom of its column, so cards side by side end level. */
     shouldFill?: boolean;
-    children: ReactNode;
+
+    /** Left out of a panel whose only controls are its action. */
+    children?: ReactNode;
 }
 
 export default function SectionCard({
@@ -42,13 +44,23 @@ export default function SectionCard({
                     subheader: { variant: 'body2' },
                     action: {
                         sx: hasWideAction
-                            ? { m: 0, mt: { xs: 1.25, sm: 0 }, ml: { xs: 0, sm: 2 }, alignSelf: 'center' }
+                            ? {
+                                  m: 0,
+                                  mt: { xs: 1.25, sm: 0 },
+                                  ml: { xs: 0, sm: 2 },
+                                  width: { xs: '100%', sm: 'auto' },
+                                  alignSelf: 'center',
+                              }
                             : { m: 0, ml: 2, alignSelf: 'center' },
                     },
                 }}
             />
-            <Divider />
-            <CardContent>{children}</CardContent>
+            {children && (
+                <>
+                    <Divider />
+                    <CardContent>{children}</CardContent>
+                </>
+            )}
         </Card>
     );
 }

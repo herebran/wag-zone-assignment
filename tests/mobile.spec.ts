@@ -220,6 +220,21 @@ for (const { name, viewport } of [...MOBILE_PORTRAIT_SCREENS, ...MOBILE_LANDSCAP
             await expect(starts.getByRole('option', { selected: true })).toBeInViewport({ ratio: 1 });
         });
 
+        test('saves a backup from the top of the Settings', async ({ page }) => {
+            await openSite(page);
+            await page.getByRole(viewport.width < 600 ? 'button' : 'tab', { name: 'Settings' }).tap();
+
+            const save = page.getByRole('button', { name: 'Save backup' });
+            const restore = page.getByRole('button', { name: 'Restore…' });
+            await expect(save).toBeInViewport({ ratio: 1 });
+            await expect(restore).toBeInViewport({ ratio: 1 });
+            expect((await restore.boundingBox())?.y).toBeCloseTo((await save.boundingBox())?.y ?? 0, 0);
+
+            const download = page.waitForEvent('download');
+            await save.tap();
+            expect((await download).suggestedFilename()).toMatch(/^zone-assignment-backup-.+\.json$/);
+        });
+
         test('removes a note with a tap anywhere at the end of its cell, but not on its text', async ({ page }) => {
             await openSite(page);
             await page.getByRole('tab', { name: 'Notes' }).tap();

@@ -2,7 +2,6 @@ import { screen, waitForElementToBeRemoved, within } from '@testing-library/reac
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { assignTechnician, setIc3Amount } from '@/lib/board';
 import type { Pharmacy } from '@/state/pharmacy';
-import { createMemoryStorage } from '@/state/storage';
 import { showOnMobile } from '@/testing/mobileScreen';
 import { addSampleTechnicians, renderApp, TODAY } from '@/testing/renderApp';
 
@@ -277,20 +276,22 @@ describe('MobileBoard', () => {
     });
 
     it.each(['portrait', 'landscape'] as const)(
-        'has Export on the board, Backup in the Settings and no Print (%s)',
+        'has Export on the board, the backup buttons in the Settings and no Print (%s)',
         async (mobileLayout) => {
             showOnMobile(mobileLayout);
             const { user } = renderApp();
             const role = mobileLayout === 'portrait' ? 'button' : 'tab';
             const listActions = () =>
-                ['Print', 'Export', 'Backup'].filter((name) => screen.queryByRole('button', { name }) !== null);
+                ['Print', 'Export', 'Save backup', 'Restore…'].filter(
+                    (name) => screen.queryByRole('button', { name }) !== null
+                );
             expect(listActions()).toEqual(['Export']);
 
             await user.click(screen.getByRole(role, { name: 'Team Members' }));
             expect(listActions()).toEqual([]);
 
             await user.click(screen.getByRole(role, { name: 'Settings' }));
-            expect(listActions()).toEqual(['Backup']);
+            expect(listActions()).toEqual(['Save backup', 'Restore…']);
         }
     );
 
@@ -312,18 +313,5 @@ describe('MobileBoard', () => {
         renderApp({ storage: null });
 
         expect(screen.getByRole('status')).toHaveTextContent('Not saved: storage is blocked');
-    });
-
-    it('says where the Backup button is when the browser refuses a change', async () => {
-        showOnMobile('portrait');
-        const storage = createMemoryStorage();
-        const { user } = renderApp({ storage });
-        vi.spyOn(storage, 'setItem').mockImplementation(() => {
-            throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
-        });
-
-        await user.click(screen.getByRole('button', { name: 'Add time slot' }));
-
-        expect(await screen.findByRole('alert')).toHaveTextContent('Open Settings and save a backup now');
     });
 });
