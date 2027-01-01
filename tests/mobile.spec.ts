@@ -265,6 +265,25 @@ for (const { name, viewport } of [
     test.describe(name, () => {
         test.use({ viewport, isMobile: true, hasTouch: true });
 
+        test('has the Settings in two columns, with every choice and time on one line', async ({ page }) => {
+            await openSite(page);
+            await page.getByRole('tab', { name: 'Settings' }).tap();
+
+            const display = await page.getByRole('heading', { name: 'Board display' }).boundingBox();
+            const hours = await page.getByRole('heading', { name: 'Operating hours' }).boundingBox();
+            expect(hours?.y).toBeCloseTo(display?.y ?? 0, 0);
+
+            for (const name of ['First name only', '24-hour (military)']) {
+                const choice = await page.getByRole('button', { name }).boundingBox();
+                expect(choice?.height).toBeLessThan(45);
+            }
+            const opening = await page.getByRole('combobox', { name: 'Pharmacy opens' }).boundingBox();
+            const closing = await page.getByRole('combobox', { name: 'Pharmacy closes' }).boundingBox();
+            expect(closing?.y).toBeCloseTo(opening?.y ?? 0, 0);
+            expect(await countCutOffLists(page)).toBe(0);
+            expect(await measureSidewaysScroll(page)).toBe(0);
+        });
+
         test('shows its whole menu, and the newest of many saved boards', async ({ page }) => {
             await openSite(page);
             await page.evaluate(`for (let day = 10; day < 25; day++) {

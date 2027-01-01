@@ -58,7 +58,8 @@ export default function SectionCard({
             {children && (
                 <>
                     <Divider />
-                    <CardContent>{children}</CardContent>
+                    {/* What is inside can go by the card's width (`'@440'` in `sx`), not the screen's. */}
+                    <CardContent sx={{ containerType: 'inline-size' }}>{children}</CardContent>
                 </>
             )}
         </Card>

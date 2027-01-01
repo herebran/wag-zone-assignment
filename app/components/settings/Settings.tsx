@@ -11,6 +11,7 @@ import Autogeneration from '@/components/settings/Autogeneration';
 import BoardSections from '@/components/settings/BoardSections';
 import OperatingHours from '@/components/settings/OperatingHours';
 import ResetAutogenerationButton from '@/components/settings/ResetAutogenerationButton';
+import useMobileLayout from '@/hooks/useMobileLayout';
 import usePharmacy from '@/hooks/usePharmacy';
 import usePharmacyState from '@/hooks/usePharmacyState';
 import { NAME_STYLES, ROSTER_ORDERS } from '@/lib/settings';
@@ -19,12 +20,15 @@ export default function Settings() {
     const pharmacy = usePharmacy();
     const settings = usePharmacyState((state) => state.settings);
 
+    // A phone on its side has little height, so its cards are in two columns, as on a wide screen.
+    const columnSize = useMobileLayout() === 'landscape' ? 6 : { xs: 12, lg: 6 };
+
     return (
         <Grid container spacing={2.25}>
             <Grid size={12}>
                 <BackupCard />
             </Grid>
-            <Grid size={{ xs: 12, lg: 6 }}>
+            <Grid size={columnSize}>
                 <Stack spacing={2.25} sx={{ height: '100%' }}>
                     <SectionCard
                         title='Board display'
@@ -57,7 +61,7 @@ export default function Settings() {
                     </SectionCard>
                 </Stack>
             </Grid>
-            <Grid size={{ xs: 12, lg: 6 }}>
+            <Grid size={columnSize}>
                 <Stack spacing={2.25} sx={{ height: '100%' }}>
                     <SectionCard
                         title='Operating hours'
