@@ -16,6 +16,7 @@ import {
 } from '@mui/material';
 import { useSnackbar } from 'notistack';
 import { useId, useState } from 'react';
+import useMobileLayout from '@/hooks/useMobileLayout';
 import usePharmacy from '@/hooks/usePharmacy';
 import usePharmacyState from '@/hooks/usePharmacyState';
 import { hasBoardContent } from '@/lib/board';
@@ -32,6 +33,7 @@ export default function CopyBoardDialog({ sourceDates, onClose }: CopyBoardDialo
     const { enqueueSnackbar } = useSnackbar();
     const boardDate = usePharmacyState((state) => state.boardDate);
     const board = usePharmacyState((state) => state.board);
+    const isMobileDevice = useMobileLayout() !== null;
     const titleId = useId();
     const [today] = useState(() => toIsoDate(pharmacy.now()));
 
@@ -73,7 +75,8 @@ export default function CopyBoardDialog({ sourceDates, onClose }: CopyBoardDialo
                     </Typography>
                     {hasBoardContent(board) && (
                         <Alert severity='warning'>
-                            This replaces everything already on this board. You can undo with Ctrl+Z.
+                            This replaces everything already on this board. You can undo
+                            {isMobileDevice ? ' this.' : ' with Ctrl+Z.'}
                         </Alert>
                     )}
                 </Stack>

@@ -1,10 +1,12 @@
 /**
  * Shows in the top bar whether changes are being saved in this browser. They are not when the browser blocks the page's
- * storage, or when the storage is full.
+ * storage, or when the storage is full. A phone's bar has room only for the bad news, so nothing shows there while
+ * changes are saved.
  */
 import { Chip, Tooltip } from '@mui/material';
 import { IconAlertTriangle, IconCircleCheck } from '@tabler/icons-react';
 import type { ReactElement } from 'react';
+import useMobileLayout from '@/hooks/useMobileLayout';
 import usePharmacyState from '@/hooks/usePharmacyState';
 import type { StorageStatus as Status } from '@/state/pharmacy';
 
@@ -45,6 +47,11 @@ export default function StorageStatus() {
     const storageStatus = usePharmacyState((state) => state.storageStatus);
     const look = LOOKS[storageStatus];
     const isSaved = storageStatus === 'saved';
+    const isMobileDevice = useMobileLayout() !== null;
+
+    if (isMobileDevice && isSaved) {
+        return null;
+    }
 
     return (
         <Tooltip describeChild title={look.explanation}>
@@ -55,15 +62,16 @@ export default function StorageStatus() {
                 label={look.label}
                 color={look.color}
                 variant={isSaved ? 'outlined' : 'filled'}
-                sx={
-                    isSaved
-                        ? {
-                              borderColor: 'rgba(255, 255, 255, 0.4)',
-                              color: 'inherit',
-                              '& .MuiChip-icon': { color: 'inherit' },
-                          }
-                        : undefined
-                }
+                sx={[
+                    isSaved && {
+                        borderColor: 'rgba(255, 255, 255, 0.4)',
+                        color: 'inherit',
+                        '& .MuiChip-icon': { color: 'inherit' },
+                    },
+
+                    // On a phone it takes a row of its own, under the buttons.
+                    isMobileDevice && { order: 1, width: '100%', mb: 1 },
+                ]}
             />
         </Tooltip>
     );

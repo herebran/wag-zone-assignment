@@ -6,6 +6,7 @@ import { MenuItem, Stack, TextField, Typography } from '@mui/material';
 import { useSnackbar } from 'notistack';
 import ChoiceGroup from '@/components/elements/ChoiceGroup';
 import SettingSwitch from '@/components/elements/SettingSwitch';
+import { END_FIELD, START_FIELD, TIME_FIELDS_ROW } from '@/components/settings/timeFieldStyles';
 import usePharmacy from '@/hooks/usePharmacy';
 import usePharmacyState from '@/hooks/usePharmacyState';
 import type { Settings } from '@/lib/records';
@@ -33,7 +34,7 @@ export default function OperatingHours() {
                     isOn={settings.isOpenAllDay}
                     onChange={setOpenAllDay}
                 />
-                <Stack direction='row' spacing={2} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+                <Stack direction='row' spacing={2} useFlexGap sx={TIME_FIELDS_ROW}>
                     <TextField
                         select
                         size='small'
@@ -41,7 +42,7 @@ export default function OperatingHours() {
                         value={settings.openTime}
                         disabled={settings.isOpenAllDay}
                         onChange={(event) => pharmacy.updateSettings({ openTime: event.target.value })}
-                        sx={{ width: 160 }}
+                        sx={[{ width: 160 }, START_FIELD]}
                     >
                         {OPENING_TIMES.map((time) => (
                             <MenuItem key={time.value} value={time.value}>
@@ -56,7 +57,7 @@ export default function OperatingHours() {
                         value={settings.closeTime}
                         disabled={settings.isOpenAllDay}
                         onChange={(event) => pharmacy.updateSettings({ closeTime: event.target.value })}
-                        sx={{ width: 190 }}
+                        sx={[{ width: 190 }, END_FIELD]}
                     >
                         {ALL_TIMES.map((time) => (
                             <MenuItem key={time.value} value={time.value}>

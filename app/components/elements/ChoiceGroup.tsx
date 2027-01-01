@@ -1,8 +1,22 @@
 /**
  * A setting with a few choices, one of which is on: a row of buttons, with a hint below for the one that is on.
  */
-import { Stack, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Stack, ToggleButton, ToggleButtonGroup, toggleButtonGroupClasses, Typography } from '@mui/material';
+import type { SxProps, Theme } from '@mui/material/styles';
+import useMobileLayout from '@/hooks/useMobileLayout';
 import type { SettingChoice } from '@/lib/settings';
+
+/** The most choices whose names fit side by side on an upright phone. */
+const MOBILE_ROW_LIMIT = 3;
+
+/** Two buttons to a row, apart from each other. Material UI joins buttons in a single row only. */
+const TWO_COLUMN_STYLES = {
+    display: 'grid',
+    gridTemplateColumns: '1fr 1fr',
+    gap: 1,
+    width: '100%',
+    [`& .${toggleButtonGroupClasses.grouped}`]: { m: 0, border: 1, borderColor: 'divider', borderRadius: 1 },
+} satisfies SxProps<Theme>;
 
 export interface ChoiceGroupProps<Value extends string | number> {
     /** The group's name for screen readers: 'Time format'. */
@@ -19,6 +33,7 @@ export default function ChoiceGroup<Value extends string | number>({
     onChange,
 }: ChoiceGroupProps<Value>) {
     const chosen = choices.find((choice) => choice.value === value);
+    const hasTwoColumns = useMobileLayout() === 'portrait' && choices.length > MOBILE_ROW_LIMIT;
 
     // Clicking the choice that is on would turn it off. Ignore that, so one choice is always on.
     const choose = (_event: unknown, chosenValue: Value | null) => {
@@ -36,6 +51,7 @@ export default function ChoiceGroup<Value extends string | number>({
                 value={value}
                 onChange={choose}
                 aria-label={label}
+                sx={hasTwoColumns ? TWO_COLUMN_STYLES : undefined}
             >
                 {choices.map((choice) => (
                     <ToggleButton key={choice.value} value={choice.value} sx={{ px: 1.75 }}>

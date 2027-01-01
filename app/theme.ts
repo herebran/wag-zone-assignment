@@ -40,6 +40,26 @@ export const SHEET_COLORS = {
     labelCell: '#eceef1',
 } as const;
 
+/**
+ * The parts of a phone's screen under its notch and its home bar. The page reaches under them (viewport-fit in
+ * index.html) and keeps its content out by these. They are 0 on a screen that has neither.
+ */
+export const SAFE_AREA = {
+    top: 'env(safe-area-inset-top, 0px)',
+    left: 'env(safe-area-inset-left, 0px)',
+    right: 'env(safe-area-inset-right, 0px)',
+    bottom: 'env(safe-area-inset-bottom, 0px)',
+} as const;
+
+/** The space beside the content on a phone. The notch is wider than the space when the phone is on its side. */
+export const MOBILE_GUTTERS = {
+    pl: `max(12px, ${SAFE_AREA.left})`,
+    pr: `max(12px, ${SAFE_AREA.right})`,
+} as const;
+
+/** The height of the bar with the page's tabs at the bottom of an upright phone, in pixels. */
+export const BOTTOM_NAVIGATION_HEIGHT = 56;
+
 // Adds two text styles to Material UI's Typography: the sheet's title and its section headings.
 declare module '@mui/material/styles' {
     interface TypographyVariants {
@@ -65,6 +85,9 @@ declare module '@mui/material/Typography' {
  * always 24 pixels. Outside a button, an icon sets its own size (`size={20}`).
  */
 const ICON_SIZED_BY_FONT = { '& > svg': { width: '1em', height: '1em' } };
+
+/** Less room at the sides of a dialog on an upright phone. */
+const NARROW_ON_MOBILE = { '@media (max-width: 599.95px)': { paddingLeft: 16, paddingRight: 16 } };
 
 const theme = createTheme({
     palette: {
@@ -95,17 +118,52 @@ const theme = createTheme({
         },
     },
     components: {
+        MuiButtonBase: {
+            // Two quick taps on a button, like Undo, are two taps. Without this a phone zooms in.
+            styleOverrides: { root: { touchAction: 'manipulation' } },
+        },
         MuiButton: {
             defaultProps: { disableElevation: true },
-            styleOverrides: { startIcon: ICON_SIZED_BY_FONT, endIcon: ICON_SIZED_BY_FONT },
+            styleOverrides: {
+                root: { whiteSpace: 'nowrap' },
+                startIcon: ICON_SIZED_BY_FONT,
+                endIcon: ICON_SIZED_BY_FONT,
+            },
         },
         MuiIconButton: {
             styleOverrides: { root: ICON_SIZED_BY_FONT },
         },
 
+        // On a phone a dialog takes nearly the whole screen, upright or on its side.
+        MuiDialog: {
+            styleOverrides: {
+                paper: {
+                    '@media (max-width: 599.95px), (max-height: 500px)': {
+                        width: 'calc(100% - 24px)',
+                        maxHeight: 'calc(100% - 24px)',
+                        margin: 12,
+                    },
+                },
+            },
+        },
+
+        // An upright phone's dialogs keep less room at the sides, for the text and the buttons alike.
+        MuiDialogTitle: { styleOverrides: { root: NARROW_ON_MOBILE } },
+        MuiDialogContent: { styleOverrides: { root: NARROW_ON_MOBILE } },
+
         // A dialog's buttons line up with its text, and keep clear of its bottom edge.
         MuiDialogActions: {
-            styleOverrides: { root: ({ theme }) => ({ padding: theme.spacing(1, 3, 2) }) },
+            styleOverrides: {
+                root: ({ theme }) => ({
+                    padding: theme.spacing(1, 3, 2),
+
+                    // An upright phone has room for the words but not for the icons too.
+                    [theme.breakpoints.down('sm')]: {
+                        padding: theme.spacing(1, 2, 2),
+                        '& .MuiButton-startIcon': { display: 'none' },
+                    },
+                }),
+            },
         },
         MuiTypography: {
             defaultProps: {

@@ -12,7 +12,7 @@ import { useState } from 'react';
 import Page from '@/components/Page';
 import { createPharmacy, type Pharmacy } from '@/state/pharmacy';
 import { PharmacyContext } from '@/state/pharmacyContext';
-import theme from '@/theme';
+import theme, { BOTTOM_NAVIGATION_HEIGHT, SAFE_AREA } from '@/theme';
 
 /**
  * How the page prints: one upright letter page, in the sheet's colours (a browser drops backgrounds unless told to keep
@@ -25,6 +25,15 @@ const PRINT_STYLES = {
         'html, body': { backgroundColor: '#fff !important' },
         '*': { printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' },
         'body > :not(#root)': { display: 'none !important' },
+    },
+};
+
+/**
+ * On an upright phone the notifications come up above the bar at the bottom, not over it.
+ */
+const NOTIFICATION_STYLES = {
+    [theme.breakpoints.down('sm')]: {
+        'body .notistack-SnackbarContainer': { bottom: `calc(${BOTTOM_NAVIGATION_HEIGHT}px + ${SAFE_AREA.bottom})` },
     },
 };
 
@@ -46,7 +55,7 @@ export default function App({ pharmacy }: AppProps) {
     return (
         <ThemeProvider theme={theme}>
             <CssBaseline />
-            <GlobalStyles styles={PRINT_STYLES} />
+            <GlobalStyles styles={[PRINT_STYLES, NOTIFICATION_STYLES]} />
             <LocalizationProvider dateAdapter={AdapterDateFns}>
                 <PharmacyContext value={shownPharmacy}>
                     <SnackbarProvider

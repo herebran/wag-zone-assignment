@@ -13,22 +13,38 @@ export interface SectionCardProps {
     /** On the right of the title: a button for the whole panel, or a count. */
     action?: ReactNode;
 
+    /** True for an action too wide to share the row with the description on an upright phone. It goes under it there. */
+    hasWideAction?: boolean;
+
     /** Grows to the bottom of its column, so cards side by side end level. */
     shouldFill?: boolean;
     children: ReactNode;
 }
 
-export default function SectionCard({ title, description, action, shouldFill = false, children }: SectionCardProps) {
+export default function SectionCard({
+    title,
+    description,
+    action,
+    hasWideAction = false,
+    shouldFill = false,
+    children,
+}: SectionCardProps) {
     return (
         <Card variant='outlined' component='section' sx={{ flexGrow: shouldFill ? 1 : 0 }}>
             <CardHeader
                 title={title}
                 subheader={description}
                 action={action}
+                sx={hasWideAction ? { flexWrap: { xs: 'wrap', sm: 'nowrap' } } : undefined}
                 slotProps={{
+                    content: hasWideAction ? { sx: { flexBasis: { xs: '100%', sm: 'auto' } } } : undefined,
                     title: { variant: 'subtitle1', component: 'h2', sx: { fontWeight: 700 } },
                     subheader: { variant: 'body2' },
-                    action: { sx: { m: 0, ml: 2, alignSelf: 'center' } },
+                    action: {
+                        sx: hasWideAction
+                            ? { m: 0, mt: { xs: 1.25, sm: 0 }, ml: { xs: 0, sm: 2 }, alignSelf: 'center' }
+                            : { m: 0, ml: 2, alignSelf: 'center' },
+                    },
                 }}
             />
             <Divider />

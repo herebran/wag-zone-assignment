@@ -9,8 +9,10 @@ import {
     Checkbox,
     Divider,
     FormControlLabel,
+    inputBaseClasses,
     MenuItem,
     Paper,
+    selectClasses,
     Stack,
     Table,
     TableBody,
@@ -21,8 +23,11 @@ import {
     TextField,
     Typography,
 } from '@mui/material';
+import type { SxProps, Theme } from '@mui/material/styles';
 import { useId, type ReactNode } from 'react';
 import SettingSwitch from '@/components/elements/SettingSwitch';
+import { END_FIELD, START_FIELD, TIME_FIELDS_ROW } from '@/components/settings/timeFieldStyles';
+import useMobileLayout from '@/hooks/useMobileLayout';
 import usePharmacy from '@/hooks/usePharmacy';
 import usePharmacyState from '@/hooks/usePharmacyState';
 import { STANDARD_NOTES } from '@/lib/board';
@@ -56,8 +61,27 @@ const TEXT_WIDTH = 230;
 /** Wide enough for the longest choice of who, "All technicians on shift". */
 const ASSIGNEE_WIDTH = 250;
 
-/** The tasks' table scrolls sideways on a screen too narrow for its fields. */
+/**
+ * The tasks' table scrolls sideways on a screen too narrow for its fields. On an upright phone it has no least width: a
+ * task's fields are one above the other.
+ */
 const TASKS_MIN_WIDTH = 860;
+
+/** The tasks' names on an upright phone: room for "WCB/CMD", the longest word in them. The lists get the rest. */
+const NARROW_TASK_WIDTH = 82;
+
+/**
+ * A task's lists on an upright phone. A choice too long for one line goes on to a second, so none is cut off. The
+ * doubled `&&` outranks the padding Material UI gives a list.
+ */
+const NARROW_LIST = {
+    width: '100%',
+    [`&& .${selectClasses.select}.${inputBaseClasses.input}`]: {
+        pr: 3.25,
+        fontSize: '0.9375rem',
+        whiteSpace: 'normal',
+    },
+} satisfies SxProps<Theme>;
 
 /** The grey of the tasks' table head and of the lines under it, as the board's own tables have it. */
 const TASKS_SHADE = SHEET_COLORS.labelCell;
@@ -89,6 +113,7 @@ export default function Autogeneration() {
     // A 24-hour pharmacy closes at the midnight that ends the day.
     const closeTime = usePharmacyState(({ settings }) => (settings.isOpenAllDay ? '24:00' : settings.closeTime));
     const tasksLabelId = useId();
+    const isNarrow = useMobileLayout() === 'portrait';
 
     const change = (changes: Partial<AutogenerationSettings>) => {
         pharmacy.updateSettings({ autogeneration: { ...autogeneration, ...changes } });
@@ -193,7 +218,9 @@ export default function Autogeneration() {
                             size='small'
                             aria-labelledby={tasksLabelId}
                             sx={{
-                                minWidth: TASKS_MIN_WIDTH,
+                                ...(isNarrow
+                                    ? { tableLayout: 'fixed', '& th, & td': { px: 1 } }
+                                    : { minWidth: TASKS_MIN_WIDTH }),
                                 '& tbody tr:last-of-type td, & tbody tr:last-of-type th': { borderBottom: 0 },
                             }}
                         >
@@ -212,9 +239,11 @@ export default function Autogeneration() {
                                     }}
                                 >
                                     {/* Set widths, so a custom text opening in a row moves no other column. */}
-                                    <TableCell sx={{ width: '18%' }}>Task</TableCell>
-                                    <TableCell sx={{ width: '52%' }}>Due time ("When")</TableCell>
-                                    <TableCell sx={{ width: '30%' }}>Assigned to</TableCell>
+                                    <TableCell sx={{ width: isNarrow ? NARROW_TASK_WIDTH : '18%' }}>Task</TableCell>
+                                    <TableCell sx={{ width: isNarrow ? 'auto' : '52%' }}>
+                                        {isNarrow ? 'When and who' : 'Due time ("When")'}
+                                    </TableCell>
+                                    {!isNarrow && <TableCell sx={{ width: '30%' }}>Assigned to</TableCell>}
                                 </TableRow>
                             </TableHead>
                             <TableBody>
@@ -284,6 +313,8 @@ interface TaskRowProps {
  * One task: when it is due, a time picked from a list or the pharmacy's own text typed beside it, and who it goes to.
  */
 function TaskRow({ what, settings, assignee, closingTime, hasDelivery, onChange, onAssign }: TaskRowProps) {
+    const isNarrow = useMobileLayout() === 'portrait';
+
     // A task for whoever has the delivery has nobody while there is none, so its time greys out.
     const isDisabled = assignee === 'delivery' && !hasDelivery;
 
@@ -312,21 +343,47 @@ function TaskRow({ what, settings, assignee, closingTime, hasDelivery, onChange,
         }
     };
 
+    const assigneeField = (
+        <TextField
+            select
+            size='small'
+            label={isNarrow ? 'Assigned to' : undefined}
+            value={assignee}
+            onChange={(event) => assign(event.target.value)}
+            slotProps={{
+                // Without this the label is its name for screen readers, the same on every task.
+                select: { labelId: undefined },
+                htmlInput: { 'aria-label': `${what} assigned to` },
+            }}
+            sx={isNarrow ? NARROW_LIST : { width: ASSIGNEE_WIDTH }}
+        >
+            {TASK_ASSIGNEES.map((choice) => (
+                <MenuItem key={choice.value} value={choice.value}>
+                    {choice.label}
+                </MenuItem>
+            ))}
+        </TextField>
+    );
+
     return (
         <TableRow sx={{ '& td, & th': { py: 1.25 } }}>
             <TableCell component='th' scope='row' sx={{ fontWeight: 700 }}>
                 {what}
             </TableCell>
             <TableCell>
-                <Stack direction='row' spacing={1.5}>
+                <Stack direction={isNarrow ? 'column' : 'row'} spacing={1.5}>
                     <TextField
                         select
                         size='small'
+                        label={isNarrow ? 'Due time' : undefined}
                         value={chosen}
                         disabled={isDisabled}
                         onChange={(event) => choose(event.target.value)}
-                        slotProps={{ htmlInput: { 'aria-label': `${what} due time` } }}
-                        sx={{ width: DUE_WIDTH }}
+                        slotProps={{
+                            select: { labelId: undefined },
+                            htmlInput: { 'aria-label': `${what} due time` },
+                        }}
+                        sx={isNarrow ? NARROW_LIST : { width: DUE_WIDTH }}
                     >
                         {isDeliveryOffered && <MenuItem value='delivery'>Delivery due time</MenuItem>}
                         {MINUTES_BEFORE_CLOSING.map((minutes) => (
@@ -350,27 +407,13 @@ function TaskRow({ what, settings, assignee, closingTime, hasDelivery, onChange,
                                 inputLabel: { shrink: true },
                                 htmlInput: { 'aria-label': `${what} display label` },
                             }}
-                            sx={{ width: TEXT_WIDTH }}
+                            sx={{ width: isNarrow ? '100%' : TEXT_WIDTH }}
                         />
                     )}
+                    {isNarrow && assigneeField}
                 </Stack>
             </TableCell>
-            <TableCell>
-                <TextField
-                    select
-                    size='small'
-                    value={assignee}
-                    onChange={(event) => assign(event.target.value)}
-                    slotProps={{ htmlInput: { 'aria-label': `${what} assigned to` } }}
-                    sx={{ width: ASSIGNEE_WIDTH }}
-                >
-                    {TASK_ASSIGNEES.map((choice) => (
-                        <MenuItem key={choice.value} value={choice.value}>
-                            {choice.label}
-                        </MenuItem>
-                    ))}
-                </TextField>
-            </TableCell>
+            {!isNarrow && <TableCell>{assigneeField}</TableCell>}
         </TableRow>
     );
 }
@@ -435,7 +478,7 @@ function StretchFields({
     return (
         <Stack spacing={1.75}>
             <SettingSwitch name={name} description={description} isOn={isOn} onChange={onToggle} />
-            <Stack direction='row' spacing={2} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+            <Stack direction='row' spacing={2} useFlexGap sx={TIME_FIELDS_ROW}>
                 <TextField
                     select
                     size='small'
@@ -443,7 +486,7 @@ function StretchFields({
                     value={startTime}
                     disabled={!isOn}
                     onChange={(event) => moveStart(event.target.value)}
-                    sx={{ width: FIELD_WIDTH }}
+                    sx={[{ width: FIELD_WIDTH }, START_FIELD]}
                 >
                     {listChoices(times, startTime, (time) => time.minutes < MINUTES_PER_DAY).map((time) => (
                         <MenuItem key={time.value} value={time.value}>
@@ -458,7 +501,7 @@ function StretchFields({
                     value={endTime}
                     disabled={!isOn}
                     onChange={(event) => onChange(startTime, event.target.value)}
-                    sx={{ width: FIELD_WIDTH }}
+                    sx={[{ width: FIELD_WIDTH }, END_FIELD]}
                 >
                     {listChoices(times, endTime, (time) => time.minutes > startMinutes).map((time) => (
                         <MenuItem key={time.value} value={time.value}>

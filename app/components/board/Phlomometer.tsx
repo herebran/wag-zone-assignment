@@ -44,10 +44,14 @@ function Phlomometer({ phlomometer }: PhlomometerProps) {
                         <TableRow key={queues.join()}>
                             {queues.map((queue) => (
                                 <Fragment key={queue}>
-                                    <TableCell component='th' scope='row' sx={{ width: 64, textAlign: 'center' }}>
+                                    <TableCell
+                                        component='th'
+                                        scope='row'
+                                        sx={{ width: { xs: 44, sm: 64 }, textAlign: 'center' }}
+                                    >
                                         {queue}
                                     </TableCell>
-                                    <TableCell>
+                                    <TableCell sx={{ px: { xs: 0.25, sm: 1 } }}>
                                         <Stack direction='row' spacing={0.5} sx={{ alignItems: 'center' }}>
                                             <SheetInput
                                                 isNumber

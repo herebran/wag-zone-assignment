@@ -108,8 +108,11 @@ function TextExport({ exportedAt, children, onClose }: TextExportProps) {
     };
 
     const download = () => {
-        downloadText(`zone-assignment-${boardDate}.txt`, text, 'text/plain');
-        enqueueSnackbar('Downloaded');
+        void downloadText(`zone-assignment-${boardDate}.txt`, text, 'text/plain').then((isSaved) => {
+            if (isSaved) {
+                enqueueSnackbar('Downloaded');
+            }
+        });
     };
 
     return (
@@ -183,8 +186,11 @@ function PdfExport({ children, onClose }: PdfExportProps) {
             return;
         }
 
-        downloadFile(`zone-assignment-${boardDate}.pdf`, pdf.file);
-        enqueueSnackbar('Downloaded');
+        void downloadFile(`zone-assignment-${boardDate}.pdf`, pdf.file).then((isSaved) => {
+            if (isSaved) {
+                enqueueSnackbar('Downloaded');
+            }
+        });
     };
 
     // The browser's own PDF viewer prints the PDF and keeps the sheet's size. The top bar's Print button prints the

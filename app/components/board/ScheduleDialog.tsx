@@ -26,6 +26,7 @@ import {
 import { IconFileUpload, IconWand } from '@tabler/icons-react';
 import { useSnackbar } from 'notistack';
 import { useId, useRef, useState, type ChangeEvent } from 'react';
+import useMobileLayout from '@/hooks/useMobileLayout';
 import usePharmacy from '@/hooks/usePharmacy';
 import usePharmacyState from '@/hooks/usePharmacyState';
 import { formatBoardDate } from '@/lib/dates';
@@ -132,9 +133,9 @@ export default function ScheduleDialog({ onClose }: ScheduleDialogProps) {
  * Reads the week's schedule from a PDF file. What reads a PDF is large, so it is only loaded now.
  */
 async function readSchedule(file: File, today: Date): Promise<WeeklySchedule> {
-    const { readPdfText } = await import('@/lib/schedulePdf');
+    const { readPdfPages } = await import('@/lib/schedulePdf');
 
-    return readWeeklySchedule(await readPdfText(await file.arrayBuffer()), today);
+    return readWeeklySchedule(await readPdfPages(await file.arrayBuffer()), today);
 }
 
 /**
@@ -158,6 +159,8 @@ interface ScheduleChoiceProps {
 function ScheduleChoice({ schedule, onChooseFile, onClose }: ScheduleChoiceProps) {
     const pharmacy = usePharmacy();
     const { enqueueSnackbar } = useSnackbar();
+    const mobileLayout = useMobileLayout();
+    const isPortrait = mobileLayout === 'portrait';
     const technicians = usePharmacyState((state) => state.technicians);
     const savedBoardDates = usePharmacyState((state) => state.savedBoardDates);
     const boardDate = usePharmacyState((state) => state.boardDate);
@@ -221,11 +224,30 @@ function ScheduleChoice({ schedule, onChooseFile, onClose }: ScheduleChoiceProps
         <>
             <DialogContent dividers>
                 <Stack spacing={2}>
-                    <Stack direction='row' spacing={2} sx={{ alignItems: 'flex-end', justifyContent: 'space-between' }}>
+                    <Stack
+                        direction='row'
+                        spacing={isPortrait ? 1 : 2}
+                        useFlexGap
+                        sx={{
+                            flexWrap: isPortrait ? 'wrap' : 'nowrap',
+                            alignItems: 'flex-end',
+                            justifyContent: 'space-between',
+                        }}
+                    >
                         <DialogContentText>
                             The schedule runs from {formatBoardDate(firstDay.date)} to {formatBoardDate(lastDay.date)}.
                             Choose the days to generate a board for.
                         </DialogContentText>
+                        {isPortrait && (
+                            <Button
+                                size='small'
+                                startIcon={<IconFileUpload />}
+                                onClick={onChooseFile}
+                                sx={{ ml: -0.5 }}
+                            >
+                                Select another PDF…
+                            </Button>
+                        )}
                         <Button
                             size='small'
                             disabled={selectableDates.length === 0}
@@ -241,16 +263,7 @@ function ScheduleChoice({ schedule, onChooseFile, onClose }: ScheduleChoiceProps
                                 const labelId = `${listId}-${day.date}`;
 
                                 return (
-                                    <ListItem
-                                        key={day.date}
-                                        disablePadding
-                                        divider={index < days.length - 1}
-                                        secondaryAction={
-                                            savedBoardDates.includes(day.date) && (
-                                                <Chip size='small' variant='outlined' label='Has a board' />
-                                            )
-                                        }
-                                    >
+                                    <ListItem key={day.date} disablePadding divider={index < days.length - 1}>
                                         <ListItemButton dense disabled={!day.hours} onClick={() => toggleDay(day.date)}>
                                             <ListItemIcon sx={{ minWidth: 36 }}>
                                                 <Checkbox
@@ -265,7 +278,23 @@ function ScheduleChoice({ schedule, onChooseFile, onClose }: ScheduleChoiceProps
                                             </ListItemIcon>
                                             <ListItemText
                                                 id={labelId}
-                                                primary={formatBoardDate(day.date)}
+                                                primary={
+                                                    <Stack
+                                                        component='span'
+                                                        direction='row'
+                                                        sx={{ alignItems: 'center', justifyContent: 'space-between' }}
+                                                    >
+                                                        {formatBoardDate(day.date)}
+                                                        {savedBoardDates.includes(day.date) && (
+                                                            <Chip
+                                                                component='span'
+                                                                size='small'
+                                                                variant='outlined'
+                                                                label='Has a board'
+                                                            />
+                                                        )}
+                                                    </Stack>
+                                                }
                                                 secondary={describeDay(day, settings.clockFormat)}
                                             />
                                         </ListItemButton>
@@ -288,6 +317,12 @@ function ScheduleChoice({ schedule, onChooseFile, onClose }: ScheduleChoiceProps
                             .
                         </Alert>
                     )}
+                    {schedule.isCutShort && (
+                        <Alert severity='warning'>
+                            This PDF ends partway through the technicians, so some may be missing. On an iPhone, print
+                            the schedule again with the page upright.
+                        </Alert>
+                    )}
                     {misread.length > 0 && (
                         <Alert severity='warning'>
                             The shifts read for {formatNames(misread)} do not add up to the hours the schedule gives
@@ -300,19 +335,30 @@ function ScheduleChoice({ schedule, onChooseFile, onClose }: ScheduleChoiceProps
                                 ? 'One of these days already has a board: its'
                                 : `${replacedCount} of these days already have a board: their`}{' '}
                             time slots, stations, and tasks are replaced, and the rest is kept. Only the open board can
-                            be brought back, with Ctrl+Z.
+                            be brought back, with {mobileLayout ? 'Undo' : 'Ctrl+Z'}.
                         </Alert>
                     )}
                 </Stack>
             </DialogContent>
-            {/* Room above the buttons for the line over them, and on a phone they wrap. */}
-            <DialogActions disableSpacing sx={{ pt: 2, flexWrap: 'wrap', gap: 1 }}>
-                <Button variant='outlined' startIcon={<IconFileUpload />} onClick={onChooseFile} sx={{ mr: 'auto' }}>
-                    Select another PDF…
+            {/* Room above the buttons for the line over them, on a phone too, where the theme sets its own. There two
+                buttons share the width, neither narrower than its text. */}
+            <DialogActions sx={{ pt: { xs: 2 }, '& .MuiButton-fullWidth': { minWidth: 'max-content' } }}>
+                {!isPortrait && (
+                    <Button
+                        variant='outlined'
+                        startIcon={<IconFileUpload />}
+                        onClick={onChooseFile}
+                        sx={{ mr: 'auto' }}
+                    >
+                        Select another PDF…
+                    </Button>
+                )}
+                <Button variant={isPortrait ? 'outlined' : 'text'} fullWidth={isPortrait} onClick={onClose}>
+                    Cancel
                 </Button>
-                <Button onClick={onClose}>Cancel</Button>
                 <Button
                     variant='contained'
+                    fullWidth={isPortrait}
                     startIcon={<IconWand />}
                     disabled={chosenDates.length === 0}
                     onClick={generate}

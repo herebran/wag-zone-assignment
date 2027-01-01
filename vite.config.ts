@@ -29,8 +29,8 @@ export default defineConfig({
                 icons: [{ src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
             },
             workbox: {
-                // Everything the build writes: the page, its scripts, the icon and the fonts.
-                globPatterns: ['**/*.{html,js,css,svg,woff2}'],
+                // Everything the build writes: the page, its scripts, the icons and the fonts.
+                globPatterns: ['**/*.{html,js,css,svg,png,woff2}'],
             },
         }),
     ],

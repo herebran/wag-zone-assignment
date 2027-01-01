@@ -104,6 +104,22 @@ export function formatTimeRange(startTime: string, endTime: string, clockFormat:
 }
 
 /**
+ * Whether a time that was picked is one the pharmacy's hours and step no longer offer.
+ */
+export function isTimeOffList(value: string, times: readonly ClockTime[]): boolean {
+    return value !== '' && !times.some((time) => time.value === value);
+}
+
+/**
+ * A picked time as the lists of times show it, with a dot after it when it is no longer offered.
+ */
+export function formatTimeChoice(value: string, times: readonly ClockTime[], clockFormat: ClockFormat): string {
+    const text = formatTime(value, clockFormat) || value;
+
+    return isTimeOffList(value, times) ? `${text} •` : text;
+}
+
+/**
  * The times the board offers: those on the pharmacy's step, from opening to closing. A pharmacy that closes after
  * midnight (or at the hour it opens) gets the times from opening, past midnight, to closing.
  */

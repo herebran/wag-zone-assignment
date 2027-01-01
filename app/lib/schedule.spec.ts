@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { readWeeklySchedule, ScheduleError, type PageText, type WeeklySchedule } from '@/lib/schedule';
+import { readWeeklySchedule, ScheduleError, type PageText, type PdfPage, type WeeklySchedule } from '@/lib/schedule';
 import {
     addTechnician,
+    IPHONE_PAPER,
     layOutSchedule,
     SAMPLE_CASHIER,
     SAMPLE_GROUPS,
@@ -167,66 +168,103 @@ describe('schedule', () => {
     it('reads a report printed at another size, with margins that hold the date and the page number', () => {
         const scale = 0.8;
         const margin = 30;
-        const resized: PageText[] = layOutSchedule().map((text) => ({
-            ...text,
-            left: text.left * scale + margin,
-            baseline: text.baseline * scale + margin,
-            width: text.width * scale,
-            fontSize: text.fontSize * scale,
+        const resize = (distance: number) => distance * scale + margin;
+        const pages = layOutSchedule();
+        const resized: PdfPage[] = pages.map((page, pageIndex) => ({
+            top: resize(page.top),
+            bottom: resize(page.bottom),
+            rowLines: page.rowLines.map(resize),
+            columnLines: page.columnLines.map(resize),
+            texts: [
+                ...page.texts.map((text) => ({
+                    ...text,
+                    left: resize(text.left),
+                    baseline: resize(text.baseline),
+                    width: text.width * scale,
+                    fontSize: text.fontSize * scale,
+                })),
+                { text: '11/12/26, 5:03 PM', left: 30, baseline: 14, width: 70, fontSize: 7 },
+                { text: 'Weekly Schedule - Summary', left: 300, baseline: 14, width: 110, fontSize: 7 },
+                { text: 'https://example.com/schedule', left: 42, baseline: 520, width: 120, fontSize: 7 },
+                { text: `${pageIndex + 1}/${pages.length}`, left: 640, baseline: 520, width: 12, fontSize: 7 },
+            ],
         }));
-        const pageIndexes = [...new Set(resized.map((text) => text.pageIndex))];
-        const inMargins: PageText[] = pageIndexes.flatMap((pageIndex) => [
-            { pageIndex, text: '11/12/26, 5:03 PM', left: 30, baseline: 14, width: 70, fontSize: 7 },
-            { pageIndex, text: 'Weekly Schedule - Summary', left: 300, baseline: 14, width: 110, fontSize: 7 },
-            { pageIndex, text: 'https://example.com/schedule', left: 30, baseline: 520, width: 120, fontSize: 7 },
-            {
-                pageIndex,
-                text: `${pageIndex + 1}/${pageIndexes.length}`,
-                left: 640,
-                baseline: 520,
-                width: 12,
-                fontSize: 7,
-            },
-        ]);
+        const schedule = readWeeklySchedule(pages, TODAY);
+        expect(readWeeklySchedule(resized, TODAY)).toEqual(schedule);
 
-        expect(readWeeklySchedule([...resized, ...inMargins], TODAY)).toEqual(
-            readWeeklySchedule(layOutSchedule(), TODAY)
-        );
+        // A PDF that does not say which part of the page the report is on has the margins in it too.
+        const wholePages = resized.map((page) => ({ ...page, top: 0, bottom: 540 }));
+        expect(readWeeklySchedule(wholePages, TODAY)).toEqual(schedule);
+    });
+
+    it('reads a report printed from an iPhone, with narrow columns and rows cut in two where a page ends', () => {
+        const schedule = readWeeklySchedule(layOutSchedule(), TODAY);
+
+        // Each time the table starts a little lower, so the pages end in every part of a row.
+        for (let tableTop = 74; tableTop < 274; tableTop += 4) {
+            const pages = layOutSchedule(SAMPLE_GROUPS, undefined, { ...IPHONE_PAPER, tableTop });
+            expect(readWeeklySchedule(pages, TODAY)).toEqual(schedule);
+        }
+    });
+
+    it('says when the pages end partway through the technicians', () => {
+        const pages = layOutSchedule(SAMPLE_GROUPS, undefined, IPHONE_PAPER);
+        const schedule = readWeeklySchedule(pages.slice(0, 2), TODAY);
+
+        expect(schedule.isCutShort).toBe(true);
+        expect(schedule.technicians.length).toBeLessThan(6);
+        expect(readWeeklySchedule(pages, TODAY).isCutShort).toBe(false);
+
+        // Cut in the table after theirs, nobody is missing.
+        const robin = SAMPLE_GROUPS[3].people[0];
+        const longer = layOutSchedule(replaceGroup('Pharmacist', Array(12).fill(robin)), undefined, IPHONE_PAPER);
+        expect(longer.length).toBeGreaterThan(pages.length);
+        expect(readWeeklySchedule(longer.slice(0, pages.length), TODAY)).toEqual(readWeeklySchedule(pages, TODAY));
     });
 
     it('reads a line the same whether it comes as one piece of text or as several', () => {
         // Each line of a day's cell joined into one piece, as a reader of PDFs may give it. The pieces of a line are
         // less than 10 points apart, and the names end left of 75 points.
-        const pieces = layOutSchedule();
-        const joined: PageText[] = [];
-        for (const piece of pieces) {
-            const last = joined[joined.length - 1];
-            const isSameLine = last?.pageIndex === piece.pageIndex && last.baseline === piece.baseline;
-            const gap = last ? piece.left - (last.left + last.width) : 0;
-            if (last && isSameLine && last.left > 75 && gap > 0 && gap < 10) {
-                joined[joined.length - 1] = {
-                    ...last,
-                    text: `${last.text} ${piece.text}`,
-                    width: piece.left + piece.width - last.left,
-                };
-            } else {
-                joined.push(piece);
+        const joinPieces = (pieces: readonly PageText[]) => {
+            const joined: PageText[] = [];
+            for (const piece of pieces) {
+                const last = joined[joined.length - 1];
+                const gap = last ? piece.left - (last.left + last.width) : 0;
+                if (last?.baseline === piece.baseline && last.left > 75 && gap > 0 && gap < 10) {
+                    joined[joined.length - 1] = {
+                        ...last,
+                        text: `${last.text} ${piece.text}`,
+                        width: piece.left + piece.width - last.left,
+                    };
+                } else {
+                    joined.push(piece);
+                }
             }
-        }
 
-        expect(joined.length).toBeLessThan(pieces.length);
-        expect(readWeeklySchedule(joined, TODAY)).toEqual(readWeeklySchedule(pieces, TODAY));
+            return joined;
+        };
+        const pages = layOutSchedule();
+        const joinedPages = pages.map((page) => ({ ...page, texts: joinPieces(page.texts) }));
+
+        expect(joinedPages[0].texts.length).toBeLessThan(pages[0].texts.length);
+        expect(readWeeklySchedule(joinedPages, TODAY)).toEqual(readWeeklySchedule(pages, TODAY));
     });
 
     it('refuses a PDF that is no weekly schedule, and one with no technicians', () => {
-        const letter: PageText[] = [
-            { pageIndex: 0, text: 'Dear team,', left: 72, baseline: 90, width: 60, fontSize: 12 },
-            { pageIndex: 0, text: '12 Nov (Thu) - 18 Nov (Wed)', left: 72, baseline: 120, width: 150, fontSize: 12 },
-        ];
+        const letter: PdfPage = {
+            texts: [
+                { text: 'Dear team,', left: 72, baseline: 90, width: 60, fontSize: 12 },
+                { text: '12 Nov (Thu) - 18 Nov (Wed)', left: 72, baseline: 120, width: 150, fontSize: 12 },
+            ],
+            top: 0,
+            bottom: 792,
+            rowLines: [80, 100, 130],
+            columnLines: [60, 540],
+        };
         const otherGroups = SAMPLE_GROUPS.filter((group) => group.heading !== 'Technician');
 
-        expect(() => readWeeklySchedule(letter, TODAY)).toThrow(ScheduleError);
-        expect(() => readWeeklySchedule(letter, TODAY)).toThrow(/not a weekly schedule/);
+        expect(() => readWeeklySchedule([letter], TODAY)).toThrow(ScheduleError);
+        expect(() => readWeeklySchedule([letter], TODAY)).toThrow(/not a weekly schedule/);
         expect(() => readWeeklySchedule([], TODAY)).toThrow(/not a weekly schedule/);
         expect(() => readWeeklySchedule(layOutSchedule(otherGroups), TODAY)).toThrow(/no technicians/);
     });
