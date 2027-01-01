@@ -42,7 +42,8 @@ export default function OperatingHours() {
                         value={settings.openTime}
                         disabled={settings.isOpenAllDay}
                         onChange={(event) => pharmacy.updateSettings({ openTime: event.target.value })}
-                        sx={[{ width: 160 }, START_FIELD]}
+                        // Its label is shorter than the delivery's, so both fit in half of a small phone's page.
+                        sx={[{ width: 160 }, START_FIELD, { minWidth: { '@': 124 } }]}
                     >
                         {OPENING_TIMES.map((time) => (
                             <MenuItem key={time.value} value={time.value}>

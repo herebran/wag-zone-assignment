@@ -6,7 +6,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import useMobileLayout from '@/hooks/useMobileLayout';
 import type { SettingChoice } from '@/lib/settings';
 
-/** The most choices whose names fit side by side on an upright phone. */
+/** The most choices whose names fit side by side on a phone. */
 const MOBILE_ROW_LIMIT = 3;
 
 /** Two buttons to a row, apart from each other. Material UI joins buttons in a single row only. */
@@ -33,7 +33,8 @@ export default function ChoiceGroup<Value extends string | number>({
     onChange,
 }: ChoiceGroupProps<Value>) {
     const chosen = choices.find((choice) => choice.value === value);
-    const hasTwoColumns = useMobileLayout() === 'portrait' && choices.length > MOBILE_ROW_LIMIT;
+    const mobileLayout = useMobileLayout();
+    const hasTwoColumns = mobileLayout !== null && choices.length > MOBILE_ROW_LIMIT;
 
     // Clicking the choice that is on would turn it off. Ignore that, so one choice is always on.
     const choose = (_event: unknown, chosenValue: Value | null) => {
@@ -54,7 +55,12 @@ export default function ChoiceGroup<Value extends string | number>({
                 sx={hasTwoColumns ? TWO_COLUMN_STYLES : undefined}
             >
                 {choices.map((choice) => (
-                    <ToggleButton key={choice.value} value={choice.value} sx={{ px: 1.75 }}>
+                    // A little narrower on a phone on its side, where the cards have half of the page each.
+                    <ToggleButton
+                        key={choice.value}
+                        value={choice.value}
+                        sx={{ px: mobileLayout === 'landscape' ? 1.25 : 1.75 }}
+                    >
                         {choice.label}
                     </ToggleButton>
                 ))}
