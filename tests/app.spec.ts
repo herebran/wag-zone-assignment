@@ -80,6 +80,19 @@ test("builds a day's board, which is there again when the page is opened again",
     expect(pageErrors).toEqual([]);
 });
 
+test('keeps the rows of the notes low, and as tall with a name as without', async ({ page }) => {
+    await openSite(page);
+    await addTechnician(page, 'Jane', 'Doe', 'JD');
+    await page.getByRole('button', { name: 'Assign a team member to PCP' }).click();
+    await page.getByRole('menuitem', { name: 'Jane Doe (JD)' }).click();
+
+    const rows = page.getByRole('table', { name: 'Other notes and priorities' }).getByRole('row');
+    const withName = await rows.filter({ hasText: 'PCP' }).boundingBox();
+    const withoutName = await rows.filter({ hasText: 'DUR' }).boundingBox();
+    expect(withName?.height).toBeCloseTo(withoutName?.height ?? 0, 0);
+    expect(withName?.height).toBeLessThan(31);
+});
+
 test('opens and runs without a connection, once it has been opened with one', async ({ page, context }) => {
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));

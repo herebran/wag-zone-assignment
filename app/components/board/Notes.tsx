@@ -5,6 +5,7 @@
 import {
     Box,
     IconButton,
+    inputBaseClasses,
     Stack,
     Table,
     TableBody,
@@ -42,7 +43,29 @@ const MOBILE_REMOVE_BUTTON = {
 } satisfies SxProps<Theme>;
 
 /** The room the text leaves for the button's icon. */
-const MOBILE_REMOVE_ROOM = 'calc(0.9rem + 8px)';
+const MOBILE_REMOVE_ROOM = { xs: 'calc(0.9rem + 10px)', sm: 'calc(0.9rem + 8px)' };
+
+/**
+ * How wide the columns are. On an upright phone "Exception counts", the longest task, just fits on one line, and so does
+ * "Opening" under When. Who gets the rest. A screen under 360 pixels has no room for that, so the task takes two lines.
+ */
+const WHAT_COLUMN = {
+    width: '32%',
+    '@media (min-width: 360px) and (max-width: 599.95px)': { width: 117 },
+} satisfies SxProps<Theme>;
+const WHEN_COLUMN = { width: { xs: '26%', sm: '22%' }, minWidth: { xs: 80, sm: 0 } } satisfies SxProps<Theme>;
+
+/** Low rows, all as tall as one with a name in it. An upright phone has taller ones, for a thumb. */
+const COMPACT_ROWS = {
+    [`& .${tableCellClasses.body}`]: { height: 29, py: 0.25 },
+} satisfies SxProps<Theme>;
+
+/** A phone on its side has little height. A field there has room of its own above and below its text, so that goes too. */
+const LANDSCAPE_ROWS = {
+    [`& .${tableCellClasses.root}`]: { py: 0.25 },
+    [`& .${inputBaseClasses.multiline}`]: { py: 0 },
+    '& tbody button': { minHeight: 28 },
+} satisfies SxProps<Theme>;
 
 export interface NotesProps {
     notes: readonly Note[];
@@ -50,7 +73,8 @@ export interface NotesProps {
 
 function Notes({ notes }: NotesProps) {
     const pharmacy = usePharmacy();
-    const isMobileDevice = useMobileLayout() !== null;
+    const mobileLayout = useMobileLayout();
+    const isMobileDevice = mobileLayout !== null;
 
     const setText = (noteIndex: number, field: 'what' | 'when', text: string) => {
         pharmacy.changeBoard((board) => setNoteText(board, noteIndex, field, text), `note:${noteIndex}:${field}`);
@@ -64,12 +88,17 @@ function Notes({ notes }: NotesProps) {
             <Table
                 size='small'
                 aria-label='Other notes and priorities'
-                sx={[SECTION_TABLE_STYLES, { [`& .${tableCellClasses.root}`]: { px: { xs: 0.5, sm: 1 } } }]}
+                sx={[
+                    SECTION_TABLE_STYLES,
+                    { [`& .${tableCellClasses.root}`]: { pl: { xs: 0.5, sm: 1 }, pr: { xs: 0.25, sm: 1 } } },
+                    mobileLayout === null && COMPACT_ROWS,
+                    mobileLayout === 'landscape' && LANDSCAPE_ROWS,
+                ]}
             >
                 <TableHead>
                     <TableRow>
-                        <TableCell sx={{ width: { xs: '32%', sm: '34%' } }}>What:</TableCell>
-                        <TableCell sx={{ width: { xs: '31%', sm: '26%' } }}>When:</TableCell>
+                        <TableCell sx={WHAT_COLUMN}>What:</TableCell>
+                        <TableCell sx={WHEN_COLUMN}>When:</TableCell>
                         <TableCell>Who:</TableCell>
                     </TableRow>
                 </TableHead>
@@ -93,7 +122,7 @@ function Notes({ notes }: NotesProps) {
                                         >
                                             <SheetInput
                                                 label={`What, note ${noteIndex + 1}`}
-                                                placeholder='add a task…'
+                                                placeholder='Add task…'
                                                 value={note.what}
                                                 onChange={(text) => setText(noteIndex, 'what', text)}
                                             />
@@ -116,7 +145,7 @@ function Notes({ notes }: NotesProps) {
                                 <TableCell>
                                     <SheetInput
                                         label={`When, ${noteName}`}
-                                        placeholder='when'
+                                        placeholder='When'
                                         value={note.when}
                                         onChange={(text) => setText(noteIndex, 'when', text)}
                                     />

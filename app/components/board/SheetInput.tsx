@@ -24,6 +24,8 @@ export default function SheetInput({ label, value, placeholder, onChange, isNumb
         <InputBase
             fullWidth
             multiline={isWrapped}
+            // The hint is smaller than the text, but the field is sized as if it were not. It always fits on one line.
+            maxRows={isWrapped && value === '' ? 1 : undefined}
             value={value}
             placeholder={placeholder}
             // The text itself stays one line: Enter puts the keyboard away, and a pasted line break becomes a space.

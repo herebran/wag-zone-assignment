@@ -29,6 +29,12 @@ async function measureCutOffDate(page: Page): Promise<number> {
     return page.evaluate<number>(`${date}.scrollWidth - ${date}.clientWidth`);
 }
 
+/** How tall each row of the notes is, in pixels. */
+async function measureNoteRows(page: Page): Promise<number[]> {
+    const rows = 'document.querySelectorAll(\'main table[aria-label="Other notes and priorities"] tbody tr\')';
+    return page.evaluate<number[]>(`[...${rows}].map((row) => row.getBoundingClientRect().height)`);
+}
+
 /** How many of the page's lists have a choice or a label that is cut off. */
 async function countCutOffLists(page: Page): Promise<number> {
     const texts = "[...document.querySelectorAll('main [role=combobox], main .MuiInputLabel-root')]";
@@ -233,6 +239,18 @@ for (const { name, viewport } of [...MOBILE_PORTRAIT_SCREENS, ...MOBILE_LANDSCAP
             const download = page.waitForEvent('download');
             await save.tap();
             expect((await download).suggestedFilename()).toMatch(/^zone-assignment-backup-.+\.json$/);
+        });
+
+        test('has every note on one line, in low rows on its side', async ({ page }) => {
+            await openSite(page);
+            await page.getByRole('tab', { name: 'Notes' }).tap();
+            await page.getByRole('textbox', { name: 'When, MQ' }).fill('Opening');
+            await page.getByRole('textbox', { name: 'When, WCB/CMD' }).fill('Morning');
+
+            const heights = await measureNoteRows(page);
+            expect(heights).toHaveLength(11);
+            expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(1);
+            expect(heights[0]).toBeLessThan(viewport.width < 600 ? 46 : 34);
         });
 
         test('removes a note with a tap anywhere at the end of its cell, but not on its text', async ({ page }) => {
