@@ -94,6 +94,18 @@ test('has the tabs in a box as wide as the content, with even space above and be
     }
 });
 
+test('keeps the toolbar on one row on a 1024 pixel screen', async ({ page }) => {
+    // The second width is what a scrollbar on Windows leaves of it.
+    for (const width of [1024, 1007]) {
+        await page.setViewportSize({ width, height: 1024 });
+        await openSite(page);
+        const first = await page.getByRole('button', { name: 'Zones 4/4' }).boundingBox();
+        const last = await page.getByRole('button', { name: 'More board actions' }).boundingBox();
+
+        expect(last!.y).toBe(first!.y);
+    }
+});
+
 test('keeps the rows of the notes low, and as tall with a name as without', async ({ page }) => {
     await openSite(page);
     await addTechnician(page, 'Jane', 'Doe', 'JD');
@@ -188,7 +200,7 @@ test('generates the boards of a week from a schedule saved as a PDF, with no con
     // worker it runs in.
     await context.setOffline(true);
     await page.reload();
-    await page.getByRole('button', { name: 'Generate from schedule…' }).click();
+    await page.getByRole('button', { name: 'Generate' }).click();
     await page.getByLabel('Schedule file (PDF)').setInputFiles(schedulePath);
 
     // Six technicians are in today. Tomorrow two are, with one more at another pharmacy and one off.

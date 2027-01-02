@@ -17,7 +17,7 @@ const SATURDAY = '2026-11-14';
  * unless the test has set up another reading.
  */
 async function chooseSchedule(user: UserEvent): Promise<HTMLElement> {
-    await user.click(screen.getByRole('button', { name: 'Generate from schedule…' }));
+    await user.click(screen.getByRole('button', { name: 'Generate' }));
     const dialog = await screen.findByRole('dialog', { name: 'Generate boards from an ESS schedule' });
     const file = new File(['%PDF-1.4'], 'weekly-schedule.pdf', { type: 'application/pdf' });
     await user.upload(screen.getByLabelText('Schedule file (PDF)'), file);
@@ -37,7 +37,7 @@ describe('ScheduleDialog', () => {
 
     it('says which file it takes and where its settings are, before one is chosen', async () => {
         const { user } = renderApp();
-        await user.click(screen.getByRole('button', { name: 'Generate from schedule…' }));
+        await user.click(screen.getByRole('button', { name: 'Generate' }));
         const dialog = await screen.findByRole('dialog', { name: 'Generate boards from an ESS schedule' });
 
         expect(dialog).toHaveTextContent('Select an Employee Self Service weekly schedule ("Summary" PDF).');

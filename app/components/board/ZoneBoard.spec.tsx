@@ -291,7 +291,8 @@ describe('ZoneBoard', () => {
             },
         });
 
-        await user.click(screen.getByRole('button', { name: 'Copy from…' }));
+        await user.click(screen.getByRole('button', { name: 'More board actions' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Copy from…' }));
         const dialog = await screen.findByRole('dialog', { name: 'Copy from another board' });
 
         // The newest board that is not in the future is offered first.
@@ -309,7 +310,8 @@ describe('ZoneBoard', () => {
     it('says so when there is no other board to copy from', async () => {
         const { user } = renderApp();
 
-        await user.click(screen.getByRole('button', { name: 'Copy from…' }));
+        await user.click(screen.getByRole('button', { name: 'More board actions' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Copy from…' }));
 
         expect(await screen.findByRole('alert')).toHaveTextContent('There are no other saved boards to copy from yet.');
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

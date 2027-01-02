@@ -1,7 +1,7 @@
 /**
  * The controls above the sheet: the board's date, the list of saved boards, the zones in use, undo and redo, the
- * buttons that copy another day over the board or generate boards from a schedule, and a menu that clears or deletes
- * the board. On a phone it is one bar: the date, undo and redo, and the menu, which has the rest in it.
+ * button that generates boards from a schedule, and a menu that copies another day over the board, clears it or deletes
+ * it. On a phone it is one bar: the date, undo and redo, and the menu, which has the rest in it.
  */
 import {
     Button,
@@ -80,8 +80,8 @@ const MOBILE_BAR_STYLES = {
     },
 } satisfies SxProps<Theme>;
 
-/** An action that is a button or a field on a computer, and in the menu on a phone. */
-interface MobileAction {
+/** An action in the menu, above the ones that clear and delete the board. */
+interface MenuAction {
     label: string;
     icon: ReactElement;
     isDisabled?: boolean;
@@ -165,22 +165,26 @@ export default function BoardToolbar() {
         enqueueSnackbar('Board deleted');
     };
 
-    // What a phone's row has no room for.
-    const mobileActions: MobileAction[] = [
-        {
-            label: 'Saved boards…',
-            icon: <IconCalendarSearch size={20} />,
-            isDisabled: listedDates.length === 0,
-            onClick: () => openInPlaceOfMenu(savedBoardsMenu),
-        },
-        {
-            label: `${zonesLabel}…`,
-            icon: <IconColumns3 size={20} />,
-            onClick: () => openInPlaceOfMenu(zonesMenu),
-        },
-        { label: 'Copy from…', icon: <IconCopy size={20} />, onClick: openCopyDialog },
-        { label: 'Generate from schedule…', icon: <IconWand size={20} />, onClick: openScheduleDialog },
-    ];
+    const copyAction: MenuAction = { label: 'Copy from…', icon: <IconCopy size={20} />, onClick: openCopyDialog };
+
+    // A phone's row has no room for the rest, so there they are in the menu too.
+    const menuActions: MenuAction[] = isMobileDevice
+        ? [
+              {
+                  label: 'Saved boards…',
+                  icon: <IconCalendarSearch size={20} />,
+                  isDisabled: listedDates.length === 0,
+                  onClick: () => openInPlaceOfMenu(savedBoardsMenu),
+              },
+              {
+                  label: `${zonesLabel}…`,
+                  icon: <IconColumns3 size={20} />,
+                  onClick: () => openInPlaceOfMenu(zonesMenu),
+              },
+              copyAction,
+              { label: 'Generate from schedule…', icon: <IconWand size={20} />, onClick: openScheduleDialog },
+          ]
+        : [copyAction];
 
     return (
         <Paper variant='outlined' sx={isMobileDevice ? undefined : { p: 1.5 }}>
@@ -222,7 +226,7 @@ export default function BoardToolbar() {
                         >
                             {zonesLabel}
                         </Button>
-                        <Divider orientation='vertical' flexItem sx={{ display: { xs: 'none', lg: 'block' } }} />
+                        <Divider orientation='vertical' flexItem sx={{ display: { xs: 'none', md: 'block' } }} />
                     </>
                 )}
                 <ButtonGroup variant={buttonVariant} aria-label='Undo and redo'>
@@ -247,16 +251,16 @@ export default function BoardToolbar() {
                         <IconArrowForwardUp size={20} />
                     </Button>
                 </ButtonGroup>
-                <Stack direction='row' spacing={1.25} useFlexGap sx={{ ml: { lg: 'auto' }, flexWrap: 'wrap' }}>
+                <Stack direction='row' spacing={1.25} useFlexGap sx={{ ml: { md: 'auto' } }}>
                     {!isMobileDevice && (
-                        <>
-                            <Button variant='outlined' startIcon={<IconCopy />} onClick={openCopyDialog}>
-                                Copy from…
-                            </Button>
-                            <Button variant='outlined' startIcon={<IconWand />} onClick={openScheduleDialog}>
-                                Generate from schedule…
-                            </Button>
-                        </>
+                        <Button
+                            variant='outlined'
+                            startIcon={<IconWand />}
+                            title='Generate from schedule'
+                            onClick={openScheduleDialog}
+                        >
+                            Generate
+                        </Button>
                     )}
                     <Button
                         id={moreButtonId}
@@ -283,14 +287,13 @@ export default function BoardToolbar() {
                     },
                 }}
             >
-                {isMobileDevice &&
-                    mobileActions.map(({ label, icon, isDisabled, onClick }) => (
-                        <MenuItem key={label} disabled={isDisabled} onClick={onClick}>
-                            <ListItemIcon>{icon}</ListItemIcon>
-                            <ListItemText primary={label} />
-                        </MenuItem>
-                    ))}
-                {isMobileDevice && <Divider />}
+                {menuActions.map(({ label, icon, isDisabled, onClick }) => (
+                    <MenuItem key={label} disabled={isDisabled} onClick={onClick}>
+                        <ListItemIcon>{icon}</ListItemIcon>
+                        <ListItemText primary={label} />
+                    </MenuItem>
+                ))}
+                <Divider />
                 <MenuItem onClick={openClearDialog}>
                     <ListItemIcon>
                         <IconEraser size={20} />
