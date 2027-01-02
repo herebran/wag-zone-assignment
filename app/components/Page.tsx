@@ -94,7 +94,7 @@ export default function Page() {
                     component='main'
                     maxWidth={false}
                     disableGutters={mobileLayout !== null}
-                    sx={{ maxWidth: CONTENT_WIDTH, pt: mobileLayout ? 1.25 : 1.5, ...gutters, ...fillStyles }}
+                    sx={{ maxWidth: CONTENT_WIDTH, pt: mobileLayout ? 1.25 : 2, ...gutters, ...fillStyles }}
                 >
                     {mobileLayout === null && navigation}
                     <Box id={`${tab}-panel`} {...panelProps} sx={fillStyles}>

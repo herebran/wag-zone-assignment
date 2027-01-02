@@ -80,6 +80,20 @@ test("builds a day's board, which is there again when the page is opened again",
     expect(pageErrors).toEqual([]);
 });
 
+test('has the tabs in a box as wide as the content, with even space above and below', async ({ page }) => {
+    await openSite(page);
+
+    for (const name of ['Zone Board', 'Team Members', 'Settings']) {
+        await page.getByRole('tab', { name }).click();
+        const topBar = await page.getByRole('banner').boundingBox();
+        const tabs = await page.locator('.MuiTabs-root').boundingBox();
+        const content = await page.getByRole('tabpanel', { name }).boundingBox();
+
+        expect(tabs).toMatchObject({ x: content!.x, y: topBar!.y + topBar!.height + 16, width: content!.width });
+        expect(content!.y - (tabs!.y + tabs!.height)).toBe(16);
+    }
+});
+
 test('keeps the rows of the notes low, and as tall with a name as without', async ({ page }) => {
     await openSite(page);
     await addTechnician(page, 'Jane', 'Doe', 'JD');
